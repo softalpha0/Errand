@@ -36,8 +36,28 @@ about $0.014 in total. No CELO was needed for the errand itself.
 
 - `/session` shows **Revoked**, with the revoke tx link (screenshot from Benjamin, 2 Dec, 12:40 Lagos).
 - The page no longer offers "Your Errand wallet" on `/errand` (the stored session is marked revoked).
-- On-chain refusal check: `/session` → "Try the revoked session" sends one harmless allowlisted call
-  (USD₮ `approve(Textile, 0)`) with the revoked key. Result: _to be filled in from the next run._
+- **Next attempt refused** (2 Dec, after the revoke): `/session` → "Try the revoked session" sent one
+  harmless allowlisted call (USD₮ `approve(Textile, 0)`) signed by the revoked session key. Altana's relay
+  refused it: `Key hash 0xd0f2f71b8ca05f4ce1df19b19f8eec75332b00dc74cc13b5ac5734fbdcc884e7 is unknown.`
+  No transaction was sent, nothing was charged.
+- Checked on Celo (forno, 2 Dec): that key hash appears in the logs of both the grant and the revoke
+  transaction, and `KeyStore.getKeys(0xE07F…6276)` (`0x83b30935…97cd27c`) now returns only the
+  owner's passkey `0xf5b17213dc28b63982466dcfc295cb4e6b594ee8022f57a923e89fc7e6b6a238`. The session key
+  is gone from the wallet, so any future use of it is refused.
+
+## Send out: the owner empties the wallet (passkey, admin path)
+
+`/wallet` → Send out (`apps/web/src/lib/send-out.ts`), approved with the owner's passkey, not the session.
+Both `success`, both `verifyTx` = `codes: ["altana","celo_511bb691f2f0"]`, `sender: 0xe07fee…6276`.
+
+| Send | Tx | Time (UTC) | Network fee |
+|---|---|---|---|
+| 3.234806629834254144 CELO (all of it) → test wallet | [`0x760df297…f32ac6e7`](https://celoscan.io/tx/0x760df297100457351d24e521aa9f9a4d0d8dd05da5461ed355bc8e93f32ac6e7) | 14:09:30 | 0.004727 USD₮ |
+| 0.537530 USD₮ (Max) → test wallet | [`0xb6d6f5b4…8d5a9b57`](https://celoscan.io/tx/0xb6d6f5b451022a77abebc83e045f7cca5f4531bc6e057a1fb22ab6058d5a9b57) | 14:14:23 | 0.004496 USD₮ |
+
+A plain CELO send has no calldata; Altana's SDK puts the tag in as its data for a wallet-key send, and
+`verifyTx` reads it. Max kept back the relay's quoted maximum fee + 10%; the actual fee was lower, so
+0.006218 USD₮ stays in the wallet.
 
 ## Open
 

@@ -163,7 +163,7 @@ Only what has run on mainnet is marked **Live**.
 | Buy for me: eSIMs, gift cards, Amazon shopping, research | Built and tested, not yet run on mainnet |
 | Book for me: table bookings by AI phone call (US and Canada) | Built and tested, not yet run on mainnet |
 | Altana passkey wallet + session errands (daily cap, 3-contract allowlist, expiry, one-tap revoke), session key on your device | **Live** (2 Dec 2026, builder's test wallet: [evidence](evidence/celo/altana-session.md)). Errand transactions carry `altana,celo_511bb691f2f0`; grant and revoke are untagged in Altana SDK 1.2.0 |
-| Send out: the wallet owner moves USD₮, cNGN or CELO out with their passkey | Built, not yet run on mainnet |
+| Send out: the wallet owner moves USD₮, cNGN or CELO out with their passkey, tagged | **Live** (2 Dec 2026, builder's test wallet) |
 | Repeat errands, Telegram bot, MCP server, Reppo second opinions | Built and tested |
 | Flights and hotels; payouts straight to bank accounts | Not built |
 
