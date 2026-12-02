@@ -360,8 +360,8 @@ export function ErrandScreen() {
             <p className="text-sm text-muted">No wallet found. Open this page inside MiniPay, or in a browser with a Celo wallet such as MetaMask.</p>
           )}
           <p className="mt-4 text-[13px] leading-snug text-muted">
-            Your wallet asks you to confirm three times: the USD₮ approval, the conversion, and the payment. With an Altana session (coming soon), Errand does these for
-            you within the limits you set.
+            Your wallet asks you to confirm three times: the USD₮ approval, the conversion, and the payment. With an Altana session, Errand does these for
+            you within the limits you set: <a href="/session" className="underline decoration-line-strong underline-offset-4 hover:decoration-ink">set one up</a>.
           </p>
         </div>
       </Card>
