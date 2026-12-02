@@ -17,7 +17,7 @@ import { PLAN_JSON_SCHEMA, PlanSchema, type Plan } from "@errand/core";
 import { z } from "zod";
 import { env } from "./env";
 import { log } from "./log";
-import { conditionSystemPrompt, guardSystemPrompt, plannerSystemPrompt, readerSystemPrompt, summarySystemPrompt } from "./prompts";
+import { catalogText, conditionSystemPrompt, guardSystemPrompt, plannerGuide, plannerSystemPrompt, readerSystemPrompt, summarySystemPrompt } from "./prompts";
 
 let client: OpenAI | null = null;
 function serv(): OpenAI {
@@ -67,6 +67,26 @@ async function structured<T>(opts: {
   };
 }
 
+// ---------- Graph Sharding: one SERV graph per main operation (docs/serv-graphs.md) ----------
+
+/**
+ * Run a SERV graph: /v1/responses with the gr_ id as model and the run input in `instructions` (no streaming).
+ * Tries twice; returns null when the graph is unset or keeps failing, so the caller uses its single call instead.
+ */
+async function runGraph<T>(name: string, graphId: string, input: unknown, schema: z.ZodType<T>): Promise<{ value: T; meta: ServMeta } | null> {
+  if (!graphId) return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, response } = await serv().responses.create({ model: graphId, instructions: JSON.stringify(input) }).withResponse();
+      const value = schema.parse(parseJsonLoose(data.output_text ?? ""));
+      return { value, meta: { requestId: response.headers.get("x-openserv-request-id") ?? data.id ?? null, model: graphId } };
+    } catch (err) {
+      log.warn("serv.graph_failed", { graph: name, attempt, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return null;
+}
+
 // ---------- plan ----------
 
 export async function plan(input: {
@@ -86,6 +106,21 @@ export async function plan(input: {
   ]
     .filter(Boolean)
     .join("\n\n");
+  const today = new Date().toISOString().slice(0, 10);
+  const country = input.country ?? env.defaultCountry;
+  const planShape = PlanSchema.extend({ steps: PlanSchema.shape.steps.element.array().max(12) });
+  const graphed = await runGraph("plan", env.serv.planGraphId, {
+    task: input.task,
+    budgetUsd: input.budgetUsd,
+    maxPerPaymentUsd: input.maxPerPaymentUsd,
+    country,
+    today,
+    stepTypes: catalogText(),
+    inputsGuide: plannerGuide({ defaultCountry: country, today }),
+    answers: input.answers ?? [],
+    feedback: input.feedback ?? [],
+  }, planShape);
+  if (graphed) return { plan: graphed.value as Plan, meta: graphed.meta };
   const { value, meta } = await structured<unknown>({
     model: env.serv.planModel,
     system: plannerSystemPrompt({ defaultCountry: input.country ?? env.defaultCountry, today: new Date().toISOString().slice(0, 10) }),
@@ -94,7 +129,7 @@ export async function plan(input: {
     schema: PLAN_JSON_SCHEMA.schema as unknown as Record<string, unknown>,
   });
   // A plan with no steps is allowed through here: the runner asks SERV's questions or sends it back once.
-  const parsed = PlanSchema.extend({ steps: PlanSchema.shape.steps.element.array().max(12) }).safeParse(value);
+  const parsed = planShape.safeParse(value);
   if (!parsed.success) {
     throw new Error(`SERV returned a plan Errand could not read: ${parsed.error.issues.map((i) => `${i.path.join(".") || "plan"}: ${i.message}`).join("; ")}`);
   }
@@ -201,6 +236,8 @@ const READ_SCHEMA = {
 
 export async function read(input: { task: string; purpose: string; seller: string; response: unknown }): Promise<{ reply: ReadReply; meta: ServMeta }> {
   const body = typeof input.response === "string" ? input.response : JSON.stringify(input.response);
+  const graphed = await runGraph("reader", env.serv.readerGraphId, { task: input.task, purpose: input.purpose, seller: input.seller, response: body.slice(0, 60_000) }, ReadReply);
+  if (graphed) return { reply: graphed.value, meta: graphed.meta };
   const { value, meta } = await structured<unknown>({
     model: env.serv.model,
     system: readerSystemPrompt(),
@@ -218,6 +255,8 @@ const ConditionReply = z.object({ decision: z.enum(["proceed", "skip", "ask"]), 
 export type ConditionReply = z.infer<typeof ConditionReply>;
 
 export async function condition(input: { task: string; condition: string; facts: string[] }): Promise<{ reply: ConditionReply; meta: ServMeta }> {
+  const graphed = await runGraph("condition", env.serv.conditionGraphId, input, ConditionReply);
+  if (graphed) return { reply: graphed.value, meta: graphed.meta };
   const { value, meta } = await structured<unknown>({
     model: env.serv.model,
     system: conditionSystemPrompt(),
@@ -248,6 +287,8 @@ export async function summarize(input: {
   purchases: string[];
   blocked: string[];
 }): Promise<{ reply: SummaryReply; meta: ServMeta }> {
+  const graphed = await runGraph("answer", env.serv.answerGraphId, input, SummaryReply);
+  if (graphed) return { reply: graphed.value, meta: graphed.meta };
   const { value, meta } = await structured<unknown>({
     model: env.serv.model,
     system: summarySystemPrompt(),

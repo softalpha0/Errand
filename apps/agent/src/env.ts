@@ -35,6 +35,11 @@ export const env = {
     model: str("SERV_MODEL", "gpt-5.4-mini"),
     /** gr_ id of the guard graph built from docs/serv-guard-graph.md. Empty = Shadow Agent fallback. */
     guardGraphId: str("SERV_GUARD_GRAPH_ID"),
+    /** Graph Sharding: the other main operations, each its own graph (docs/serv-graphs.md). Empty = the single call. */
+    planGraphId: str("SERV_PLAN_GRAPH_ID"),
+    readerGraphId: str("SERV_READER_GRAPH_ID"),
+    conditionGraphId: str("SERV_CONDITION_GRAPH_ID"),
+    answerGraphId: str("SERV_ANSWER_GRAPH_ID"),
     /** Label shown on receipts and the stats page so before/after runs can be compared. */
     guardVersion: str("SERV_GUARD_VERSION", str("SERV_GUARD_GRAPH_ID", "shadow-agent-v1")),
   },
@@ -102,6 +107,17 @@ export const OPEN_BUDGET_MAX_USD = 1000;
  */
 export function budgetCap(opts: { ownPassport: boolean; test: boolean }): number {
   return env.mode === "live" && !opts.ownPassport && !opts.test ? env.maxBudgetUsd : OPEN_BUDGET_MAX_USD;
+}
+
+/** Which main operations run as SERV graphs (Graph Sharding). */
+export function servGraphs(): Record<"plan" | "guard" | "reader" | "condition" | "answer", boolean> {
+  return {
+    plan: Boolean(env.serv.planGraphId),
+    guard: Boolean(env.serv.guardGraphId),
+    reader: Boolean(env.serv.readerGraphId),
+    condition: Boolean(env.serv.conditionGraphId),
+    answer: Boolean(env.serv.answerGraphId),
+  };
 }
 
 export function reppoConfigured(): boolean {

@@ -1,14 +1,9 @@
-/** Example errands shown on the landing page and the composer. Real tasks, real sellers. */
+/**
+ * Example errands shown on the landing page and the composer. Real tasks, real sellers.
+ * `proven`: this kind of errand has run on mainnet with real money. The others open in Test mode
+ * (simulated payments) until they have; proven ones are listed first.
+ */
 export const EXAMPLES = [
-  {
-    kind: "Research, then buy",
-    title: "A data plan before a trip",
-    task: "I fly to Accra on Friday for 7 days. Find what a Ghana eSIM costs and what travellers say about it, and buy the cheapest one if it is under $8.",
-    budgetUsd: 8,
-    maxPerPaymentUsd: 7,
-    sellers: "StableEnrich, Bitrefill",
-    cost: "about $5.45",
-  },
   {
     kind: "Shop",
     title: "Airtime for family",
@@ -17,6 +12,7 @@ export const EXAMPLES = [
     maxPerPaymentUsd: 1,
     sellers: "Bitrefill, StableEmail",
     cost: "about $0.70",
+    proven: true,
   },
   {
     kind: "Research",
@@ -26,6 +22,17 @@ export const EXAMPLES = [
     maxPerPaymentUsd: 0.1,
     sellers: "StableEnrich",
     cost: "about $0.07",
+    proven: false,
+  },
+  {
+    kind: "Research, then buy",
+    title: "A data plan before a trip",
+    task: "I fly to Accra on Friday for 7 days. Find what a Ghana eSIM costs and what travellers say about it, and buy the cheapest one if it is under $8.",
+    budgetUsd: 8,
+    maxPerPaymentUsd: 7,
+    sellers: "StableEnrich, Bitrefill",
+    cost: "about $5.45",
+    proven: false,
   },
   {
     kind: "Second opinion",
@@ -35,6 +42,7 @@ export const EXAMPLES = [
     maxPerPaymentUsd: 0.25,
     sellers: "StableEnrich, Reppo (free)",
     cost: "about $0.03",
+    proven: false,
   },
   {
     kind: "Shop, with a check",
@@ -44,6 +52,7 @@ export const EXAMPLES = [
     maxPerPaymentUsd: 5.5,
     sellers: "Bitrefill, Reppo (free), StableEmail",
     cost: "about $5.03",
+    proven: false,
   },
   {
     kind: "Shop on Amazon",
@@ -53,6 +62,7 @@ export const EXAMPLES = [
     maxPerPaymentUsd: 9.5,
     sellers: "Amazon via Kite, Reppo",
     cost: "the order + $1 Kite fee",
+    proven: false,
   },
   {
     kind: "Find and book",
@@ -62,5 +72,6 @@ export const EXAMPLES = [
     maxPerPaymentUsd: 0.6,
     sellers: "StableEnrich, StablePhone, StableEmail",
     cost: "about $0.62",
+    proven: false,
   },
 ] as const;

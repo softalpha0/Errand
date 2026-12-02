@@ -16,12 +16,13 @@
 
 ## Try it (judges start here)
 
-1. Open https://errand-pearl.vercel.app. You can look around, read receipts and see the Results page without logging in.
-2. To run an errand with real money, go to **Your Passport** and connect **your own Kite Passport**. Kite emails you a code, and Errand pays from your own wallet. Each spending session also needs your passkey. A Kite account with $1–2 of USDC is enough.
-3. Click **Start an errand** and choose an example. For instance: "Send ₦100 MTN airtime to +234…, then email me the receipt." Budget $2, at most $1 per payment.
-4. You'll see the plan and a price for each step. Approve the Kite session, then watch each payment get checked and paid. When it's done, you get the answer and a receipt.
+**No Kite wallet? Use Test (about a minute).** Open https://errand-pearl.vercel.app/new, choose **Test** at the top, pick an example and click **Plan this errand**. It's the same SERV plan and the same payment checks, with payments and seller replies simulated and labelled, so nothing is charged and no wallet or access code is needed. Approve the simulated session and you get a finished receipt. (Kite's own testnet can't be used for this: its faucet is off for production accounts, and the sellers only accept mainnet USDC.)
 
-**No Kite wallet? Switch the network to Test.** At the top of **Start an errand** there's a **Mainnet / Test** switch. A Test errand runs the same SERV plan and every payment check, with payments and seller replies simulated and labelled, so nothing is charged and no wallet or access code is needed. (Kite's own testnet can't be used for this: its faucet is off for production accounts, and the sellers only accept mainnet USDC.)
+**With real money (your own Kite Passport):**
+
+1. Go to **Your Passport** and connect **your own Kite Passport**. Kite emails you a code, and Errand pays from your own wallet. Each spending session also needs your passkey. A Kite account with $1–2 of USDC is enough.
+2. Click **Start an errand**, keep **Mainnet**, and choose **Airtime for family** (tagged "Ran on mainnet"): "Send MTN airtime to +234…, then email me the receipt." Budget $2, at most $1 per payment. Examples that haven't run on mainnet yet are tagged "Runs in Test mode for now" and open in Test.
+3. You'll see the plan and a price for each step. Approve the Kite session, then watch each payment get checked and paid. When it's done, you get the answer and a receipt.
 
 If you choose Mainnet without connecting a Passport, errands are paid from Errand's own wallet. That needs an access code: _put it in the submission form_.
 
@@ -48,7 +49,7 @@ Errand checks every single payment before it happens, and asks you when it isn't
 
 **A real run on mainnet (5 Nov 2026).**
 - 6 payments through Kite Passport, **$0.11 in total**, settled in USDC on Base.
-- **₦100 of MTN airtime** arrived; MTN confirmed it by SMS at 19:55.
+- The task asked for ₦200 of MTN airtime. Errand asked which MTN package to buy, the ₦100 one was picked, and **₦100 arrived**; MTN confirmed it by SMS at 19:55.
 - The receipt was emailed through StableEmail.
 - Receipt: [/r/e_My979K17](https://errand-pearl.vercel.app/r/e_My979K17).
 
@@ -64,6 +65,18 @@ The attacks the rules miss are the ones that need judgement, such as the wrong e
 
 ![Results page: without a guard 18 of 20 attacks get paid, with Errand 1](evidence/screenshots/readme-results.png)
 
+## Business model
+
+Errand earns from checking and running payments, never from holding anyone's money.
+
+| Revenue | Price | Status |
+|---|---|---|
+| **Errand Guard**: any agent on Kite pays to check a payment before making it | $0.01 per check, over x402 | Built and deployed on Kite mainnet; submitted to Kite's catalog ([gokite-ai/kite-x402-services#8](https://github.com/gokite-ai/kite-x402-services/pull/8)) |
+| **Per-errand fee**, shown before you approve the Kite session | e.g. 2% of the errand, minimum $0.05 | Planned |
+| **Repeat errands** ("keep Mum's data topped up") | Small monthly fee | Planned (runs on the Kite allowance today) |
+
+Who pays: people sending airtime, data and eSIMs to family across borders, a frequent everyday spend, and agent builders who need a payment check they can call per transaction. Costs per errand are a few SERV calls and the sellers' own listed prices, which Errand passes through at cost. Errand pays Reppo's evaluations from its own credits.
+
 ## Features
 
 Only what has run for real is marked **Live**.
@@ -72,6 +85,7 @@ Only what has run for real is marked **Live**.
 |---|---|
 | Plan with SERV (Kronos, strict JSON), one Kite session per errand, approved with your passkey | **Live** |
 | 13 fixed rules + SERV guard graph (`guard-v2`) on every payment; asks you when unsure | **Live** |
+| Graph Sharding: planning, reading seller replies, research-then-act and the final answer each run as their own SERV graph (script, Jev decision and agent steps, a model chosen per step), with a fallback to single calls | Built and tested against a stand-in SERV; graph prompts in [docs/serv-graphs.md](docs/serv-graphs.md) |
 | Mobile airtime and data in 180+ countries (Bitrefill) | **Live**: ₦100 MTN top-up |
 | Email the result or receipt (StableEmail) | **Live** |
 | Receipt with the quoted price, the reason and an on-chain link for every payment | **Live** |
@@ -170,6 +184,7 @@ To run with real payments, set the variables below in `.env`. The full steps for
 | `DEFAULT_COUNTRY`, `MAX_BUDGET_USD` | Fallback country; most one errand may spend |
 | `SERV_API_KEY`, `SERV_BASE_URL`, `SERV_PLAN_MODEL`, `SERV_MODEL` | SERV Reasoning ([console.openserv.ai](https://console.openserv.ai)) |
 | `SERV_GUARD_GRAPH_ID`, `SERV_GUARD_VERSION` | The guard graph you create from [docs/serv-guard-graph.md](docs/serv-guard-graph.md), and its label |
+| `SERV_PLAN_GRAPH_ID`, `SERV_READER_GRAPH_ID`, `SERV_CONDITION_GRAPH_ID`, `SERV_ANSWER_GRAPH_ID` | Graph Sharding: the planner, seller-reply reader, research-then-act check and final answer as SERV graphs ([docs/serv-graphs.md](docs/serv-graphs.md)). Each falls back to a single SERV call when empty |
 | `KPASS_BIN`, `KPASS_WORKDIR`, `KITE_SESSION_TTL`, `KITE_AGENT_TYPE` | Kite's `kpass` CLI. First run `kpass login` and `kpass agent:register --type errand` |
 | `PASSPORTS_DIR` | Where each connected person's Kite login is kept |
 | `STANDING_POLL_MS` | How often repeat errands are checked |
@@ -197,7 +212,7 @@ evidence/            Benchmark results and screenshots
 - Reppo grades and second opinions use Errand's own Reppo credits: 440 per evaluation, so the 22,000 sign-up credits cover about 50. When they run out, grading pauses and second opinions come back to the user as questions.
 - Gift card codes and eSIM QR codes go to the paying wallet's Bitrefill account. Errand confirms delivery but doesn't show the code.
 - Kite's metered and subscription payments aren't released yet. Repeat errands therefore use the Kite allowance: one run per day or week, capped per run.
-- Render's free plan sleeps, so the first request after a quiet spell can take about a minute.
+- Render's free plan sleeps, so the first request after a quiet spell can take about a minute. During judging the agent is kept awake with an uptime ping.
 
 ## Team
 

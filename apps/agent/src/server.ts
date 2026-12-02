@@ -5,7 +5,7 @@ import { CreateErrandSchema, CreateStandingSchema, ENDPOINTS, SELLERS, ShippingS
 import { z } from "zod";
 import * as serv from "./serv";
 import { subscribe } from "./bus";
-import { env, reppoConfigured, servConfigured } from "./env";
+import { env, reppoConfigured, servConfigured, servGraphs } from "./env";
 import { kpassVersion } from "./kite";
 import { reppoPaused } from "./reppo";
 import * as passports from "./passports";
@@ -43,6 +43,7 @@ export function createApp() {
       mode: env.mode,
       store: store.kind,
       serv: servConfigured() ? (env.serv.guardGraphId ? "graph" : "shadow-agent") : "not configured",
+      graphs: servGraphs(),
       guardVersion: env.serv.guardVersion,
       kpass: env.mode === "live" ? await kpassVersion() : null,
       reppo: reppoConfigured() ? (reppoPaused() ? "paused: out of credits" : "live") : "not configured",

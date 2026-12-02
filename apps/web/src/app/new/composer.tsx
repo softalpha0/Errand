@@ -19,7 +19,8 @@ export function Composer({ initial }: { initial: number | null }) {
   const [code, setCode] = useState("");
   const [validFor, setValidFor] = useState<"1h" | "24h" | "7d">("1h");
   const [askAbove, setAskAbove] = useState<string>("");
-  const [network, setNetwork] = useState<"mainnet" | "test">("mainnet");
+  // Examples that haven't run on mainnet yet open in Test, so nobody hits an untried path with real money.
+  const [network, setNetwork] = useState<"mainnet" | "test">(start && !start.proven ? "test" : "mainnet");
   const [country, setCountry] = useState("NG");
   // Until we know where the visitor is, the example stays neutral (an eSIM for a trip), not Nigerian.
   const [detected, setDetected] = useState<string | null>(null);
@@ -151,12 +152,14 @@ export function Composer({ initial }: { initial: number | null }) {
               setTask(ex.task);
               setBudget(String(ex.budgetUsd));
               setPerPayment(String(ex.maxPerPaymentUsd));
+              setNetwork(ex.proven ? "mainnet" : "test");
             }}
-            className="h-9 rounded-full border border-line bg-card px-3.5 text-sm text-muted hover:border-ink/30 hover:text-ink"
-            aria-label={`Use example: ${ex.title}`}
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-card px-3.5 text-sm text-muted hover:border-ink/30 hover:text-ink"
+            aria-label={`Use example: ${ex.title}${ex.proven ? "" : " (runs in Test mode for now)"}`}
             data-index={i}
           >
             {ex.title}
+            {ex.proven ? null : <span className="rounded-full bg-ask-soft px-1.5 py-0.5 text-[11px] font-medium text-ask">Test</span>}
           </button>
         ))}
       </div>

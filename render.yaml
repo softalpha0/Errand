@@ -23,6 +23,14 @@ services:
         sync: false
       - key: SERV_GUARD_VERSION
         sync: false
+      - key: SERV_PLAN_GRAPH_ID
+        sync: false
+      - key: SERV_READER_GRAPH_ID
+        sync: false
+      - key: SERV_CONDITION_GRAPH_ID
+        sync: false
+      - key: SERV_ANSWER_GRAPH_ID
+        sync: false
       - key: REPPO_API_KEY
         sync: false
       - key: DATABASE_URL

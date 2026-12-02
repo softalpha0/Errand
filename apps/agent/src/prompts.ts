@@ -1,6 +1,6 @@
 import { ENDPOINTS, PLANNABLE_STEP_TYPES, SELLERS, fixedStepCost, BUY_OVERHEAD_USD, SECOND_OPINION_USD, SHOP_FEE_USD } from "@errand/core";
 
-function catalogText(): string {
+export function catalogText(): string {
   const lines = PLANNABLE_STEP_TYPES.map((t) => {
     const cost = fixedStepCost(t);
     const ep = ENDPOINTS.find((e) => e.id === t);
@@ -93,4 +93,11 @@ Put citations (label + URL) only in the citations field and the step ids you use
 
 export function emailBody(answer: string, receiptUrl: string | null): string {
   return `${answer}\n\n${receiptUrl ? `Receipt: ${receiptUrl}\n\n` : ""}Sent by Errand. Every payment behind this message was checked before it was made.`;
+}
+
+/** The planner's rules and per-type inputs, handed to the errand-plan graph as its "inputsGuide". */
+export function plannerGuide(opts: { defaultCountry: string; today: string }): string {
+  const full = plannerSystemPrompt(opts);
+  const i = full.indexOf("Rules:");
+  return i >= 0 ? full.slice(i) : full;
 }

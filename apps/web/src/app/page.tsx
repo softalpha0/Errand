@@ -136,7 +136,7 @@ export default function Home() {
         <div className="relative">
           <Receipt e={LIVE_ERRAND} compact label="A real receipt" />
           <p className="mt-3 text-center text-xs text-faint">
-            From a live run on 5 Nov 2026. MTN confirmed the ₦100 at 19:55.{" "}
+            From a live run on 5 Nov 2026. The task asked for ₦200; when Errand asked which MTN package to buy, the ₦100 one was picked. MTN confirmed it at 19:55.{" "}
             <Link href={`/r/${LIVE_ERRAND_ID}`} className="text-muted underline underline-offset-2">
               Open the full receipt
             </Link>
@@ -198,6 +198,11 @@ export default function Home() {
                   <span className="text-sm text-muted">{ex.kind}</span>
                   <span>
                     <span className="font-medium group-hover:underline group-hover:underline-offset-4">{ex.title}</span>
+                    {ex.proven ? (
+                      <span className="ml-2 inline-flex rounded-full bg-accent-soft px-2 py-0.5 align-middle text-xs font-medium text-accent">Ran on mainnet</span>
+                    ) : (
+                      <span className="ml-2 inline-flex rounded-full bg-ask-soft px-2 py-0.5 align-middle text-xs font-medium text-ask">Runs in Test mode for now</span>
+                    )}
                     <span className="mt-1 block text-sm leading-relaxed text-muted">{ex.task}</span>
                     <span className="mt-1 block text-xs text-faint">Pays {ex.sellers}</span>
                   </span>
