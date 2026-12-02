@@ -165,7 +165,8 @@ Only what has run on mainnet is marked **Live**.
 | Altana passkey wallet + session errands (daily cap, 3-contract allowlist, expiry, one-tap revoke), session key on your device | **Live** (2 Dec 2026, builder's test wallet: [evidence](evidence/celo/altana-session.md)). Errand transactions carry `altana,celo_511bb691f2f0`; grant and revoke are untagged in Altana SDK 1.2.0 |
 | Send out: the wallet owner moves USD₮, cNGN or CELO out with their passkey, tagged | **Live** (2 Dec 2026, builder's test wallet) |
 | Repeat errands, Telegram bot, MCP server, Reppo second opinions | Built and tested |
-| Flights and hotels; payouts straight to bank accounts | Not built |
+| Payouts straight to Nigerian bank accounts (cNGN → naira through Sivan) | Built, tested in Sivan's sandbox only; not yet run on mainnet |
+| Flights and hotels | Not built |
 
 Tests: 164 in total: 49 (Celo package), 20 (Errand Guard on Celo), 61 (core rules), 34 (agent). They run in GitHub Actions on every push to `main` and `celo`.
 
@@ -235,7 +236,7 @@ docs/                Architecture, sellers, deploy, Celo rules and sponsor notes
 
 ## Known limitations
 
-- Recipients of "Pay someone" get a local stablecoin in their wallet. Payout straight to a Nigerian bank account needs cNGN's merchant redemption API, which isn't set up yet.
+- Recipients of "Pay someone" get a local stablecoin in their wallet. Payouts straight to a Nigerian bank account go through Sivan (cNGN → naira over NIBSS); this is built and tested in Sivan's sandbox, and goes live once Sivan switches Errand's account to live.
 - Altana grant and revoke transactions carry no attribution tag: Altana's SDK (1.2.0) tags `execute` only. Every errand transaction is tagged.
 - Session errands run in your browser (the session key lives on your device), so Errand can't run errands in the background yet. Clearing the browser's storage loses the key; grant a new session.
 - The first session grant costs about 19 CELO (about $1) in KeyStore fees, paid once from the user's wallet.
@@ -246,7 +247,7 @@ docs/                Architecture, sellers, deploy, Celo rules and sponsor notes
 ## What's next
 
 - Background errands under an Altana session (scheduled payments without the browser open).
-- Payouts straight to bank accounts, so recipients don't need a crypto wallet.
+- First live bank payouts through Sivan, so recipients in Nigeria don't need a crypto wallet.
 - Run eSIMs, gift cards, shopping and table bookings on mainnet; add flights and hotels.
 - More independent users, and more local stablecoins as Textile adds liquidity.
 

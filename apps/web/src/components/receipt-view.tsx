@@ -7,6 +7,7 @@ import { currencyByCode } from "@errand/celo/currencies";
 import { payoutInLogs } from "@errand/celo/rules";
 import { formatUnitsExact } from "@errand/celo/tokens";
 import { CELO, short, txUrl } from "@/lib/celo";
+import { describeStatus } from "@/lib/bank";
 import { formatLocal } from "@/lib/errand";
 import type { SharedReceipt } from "@/lib/receipt-link";
 import { publicClient } from "@/lib/wallet";
@@ -86,11 +87,24 @@ export function ReceiptView({ r, shareUrl }: { r: SharedReceipt; shareUrl?: stri
           <span className="opacity-80">Errand receipt</span>
           <span className="opacity-80">{new Date(r.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
         </div>
-        <p className="mt-6 text-sm opacity-80">They received</p>
-        <p className="num mt-1 text-[44px] leading-none font-bold tracking-tight sm:text-6xl">{formatLocal(currency, amount)}</p>
-        <p className="num mt-2 text-sm opacity-80">
-          {currency.token.symbol} on Celo{r.paidUsdt ? ` · cost ${usdt(r.paidUsdt)}` : ""}
-        </p>
+        {r.bank ? (
+          <>
+            <p className="mt-6 text-sm opacity-80">Bank payout · {r.bank.bankName} {r.bank.account}</p>
+            <p className="num mt-1 text-[44px] leading-none font-bold tracking-tight sm:text-6xl">₦{r.bank.netNgn.toLocaleString("en-US")}</p>
+            <p className="num mt-2 text-sm opacity-80">
+              from {formatLocal(currency, amount)} cNGN, Sivan&apos;s fee ₦{r.bank.feeNgn.toLocaleString("en-US")}
+              {r.paidUsdt ? ` · cost ${usdt(r.paidUsdt)}` : ""}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="mt-6 text-sm opacity-80">They received</p>
+            <p className="num mt-1 text-[44px] leading-none font-bold tracking-tight sm:text-6xl">{formatLocal(currency, amount)}</p>
+            <p className="num mt-2 text-sm opacity-80">
+              {currency.token.symbol} on Celo{r.paidUsdt ? ` · cost ${usdt(r.paidUsdt)}` : ""}
+            </p>
+          </>
+        )}
       </div>
 
       <div className="flex items-center gap-3 border-b border-line px-5 py-4">
@@ -116,9 +130,22 @@ export function ReceiptView({ r, shareUrl }: { r: SharedReceipt; shareUrl?: stri
       </div>
 
       <dl className="divide-y divide-line">
-        <Row label="To">
-          <span className="break-all">{r.label ? `${r.label} · ${short(r.recipient)}` : r.recipient}</span>
+        <Row label={r.bank ? "cNGN sent to" : "To"}>
+          <span className="break-all">{r.bank ? `Sivan's payout wallet · ${short(r.recipient)}` : r.label ? `${r.label} · ${short(r.recipient)}` : r.recipient}</span>
         </Row>
+        {r.bank ? (
+          <Row label="Bank payout (Sivan)">
+            <span className="flex flex-wrap items-center justify-end gap-2">
+              <Pill tone={r.bank.status === "COMPLETED" ? "approve" : r.bank.status.startsWith("PAYOUT_") ? "block" : "ask"}>{describeStatus(r.bank.status)}</Pill>
+              {r.bank.providerReference ? <span className="text-[13px] text-muted">Ref {r.bank.providerReference}</span> : null}
+              {r.bank.refundTxHash ? (
+                <a href={txUrl(r.bank.refundTxHash)} className="text-accent underline decoration-accent/30 underline-offset-4" rel="noreferrer">
+                  Refund ↗
+                </a>
+              ) : null}
+            </span>
+          </Row>
+        ) : null}
         {r.paidUsdt ? <Row label="You paid">{usdt(r.paidUsdt)}</Row> : null}
         {r.feeUsdt ? <Row label="Textile fee (included)">{usdt(r.feeUsdt)}</Row> : null}
         {entries.map(([key, hash]) => {

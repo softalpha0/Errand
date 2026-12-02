@@ -146,8 +146,22 @@ export type Receipt = {
   mode?: "session";
   /** Errand's paid tool call on buy: Chainstack reads every tx back (see /api/receipt/verify). */
   buyCheck?: BuyCheck;
+  /** Bank payout through Sivan: the cNGN went to Sivan's treasury, Sivan paid naira to this account. */
+  bank?: BankOnReceipt;
   status: "done" | "failed";
   failure?: string;
+};
+
+export type BankOnReceipt = {
+  intentId: string;
+  bankName: string;
+  /** Masked, e.g. ••••6789. The full number and the holder's name stay out of receipts and links. */
+  account: string;
+  netNgn: number;
+  feeNgn: number;
+  status: string;
+  providerReference?: string;
+  refundTxHash?: Hex;
 };
 
 export type BuyCheck =
@@ -166,7 +180,7 @@ export function loadReceipts(): Receipt[] {
   }
 }
 
-function saveReceipt(r: Receipt) {
+export function saveReceipt(r: Receipt) {
   try {
     const all = loadReceipts().filter((x) => x.id !== r.id);
     window.localStorage.setItem(RECEIPTS_KEY, JSON.stringify([r, ...all].slice(0, 50)));

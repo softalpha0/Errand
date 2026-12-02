@@ -5,7 +5,7 @@
  * the optional label the sender typed.
  */
 import type { Address, Hex } from "viem";
-import type { BuyCheck, Receipt } from "./errand";
+import type { BankOnReceipt, BuyCheck, Receipt } from "./errand";
 
 type Compact = {
   v: 1;
@@ -20,6 +20,7 @@ type Compact = {
   q?: string; // rfq id
   x: Receipt["txs"];
   b?: { ok: boolean; tx?: Hex; at: string }; // buy check summary
+  n?: BankOnReceipt; // bank payout through Sivan (masked account, no holder name)
 };
 
 function toB64Url(s: string) {
@@ -46,6 +47,7 @@ export function receiptLink(r: Receipt, origin: string): string {
     ...(r.rfqId ? { q: r.rfqId } : {}),
     x: r.txs,
     ...(b ? { b } : {}),
+    ...(r.bank ? { n: r.bank } : {}),
   };
   return `${origin}/receipt#d=${toB64Url(JSON.stringify(c))}`;
 }
@@ -71,6 +73,7 @@ export function readReceiptLink(hash: string): SharedReceipt | null {
       ...(c.q ? { rfqId: c.q } : {}),
       txs: c.x,
       ...(c.b ? { buy: c.b } : {}),
+      ...(c.n && typeof c.n.bankName === "string" ? { bank: c.n } : {}),
     };
   } catch {
     return null;

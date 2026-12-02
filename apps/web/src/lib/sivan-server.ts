@@ -1,0 +1,119 @@
+/**
+ * Sivan cNGN → NGN bank payouts (server side; the key never reaches the browser).
+ *
+ * Endpoints, auth and every field name below come from Sivan's own answers (Samson, Telegram,
+ * 2 Dec 2026) and a real sandbox run the same day (intent cngn_d4d1674b…, SANDBOX_SIMULATED):
+ *   POST /api/v1/cngn/payout-intents            { cngnAmount, bankCode, accountNumber, senderWallet, agentId }
+ *   POST /api/v1/cngn/payout-intents/:id/confirm { celoTxHash }
+ *   GET  /api/v1/cngn/payout-intents/:id
+ *   Authorization: Bearer sk_test_… | sk_live_…
+ * The sender is read from the cNGN Transfer log (works for Altana relayed txs); extra calldata
+ * (our ERC-8021 tag) is accepted; a failed or reversed payout is refunded on chain to the sender.
+ */
+
+export const SIVAN_BASE = (process.env.SIVAN_API_URL?.trim() || "https://api.sivantech.online").replace(/\/+$/, "");
+
+export type SivanIntent = {
+  id: string;
+  environment: "sandbox" | "live" | string;
+  agentId: string | null;
+  merchantTxRef: string;
+  celoTxHash: string | null;
+  senderWallet: string;
+  treasuryWallet: string;
+  expectedCngnRaw: string;
+  receivedCngnRaw: string | null;
+  grossNgn: number;
+  unifiedFeeNgn: number;
+  netPayoutNgn: number;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  status: string;
+  providerReference: string | null;
+  fraudVerdict?: string;
+  refundStatus?: string;
+  refundTxHash?: string | null;
+  refundError?: string | null;
+  createdAt: string;
+  expiresAt: string;
+  verifiedAt: string | null;
+  completedAt: string | null;
+};
+
+export type SivanAnswer = { status: string; intent: SivanIntent; instructions?: { treasuryWallet: string; expectedCngnRaw: string; confirmEndpoint: string } };
+
+export class SivanError extends Error {
+  constructor(
+    message: string,
+    readonly httpStatus: number,
+  ) {
+    super(message);
+  }
+}
+
+function key(): string | null {
+  const k = process.env.SIVAN_API_KEY?.trim();
+  return k && /^sk_(test|live)_/.test(k) ? k : null;
+}
+
+export function sivanConfigured(): { enabled: boolean; environment: "sandbox" | "live" | null } {
+  const k = key();
+  return { enabled: Boolean(k), environment: k ? (k.startsWith("sk_live_") ? "live" : "sandbox") : null };
+}
+
+async function call(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<SivanAnswer> {
+  const k = key();
+  if (!k) throw new SivanError("Bank payouts aren't set up on this site yet.", 503);
+  const res = await fetch(`${SIVAN_BASE}${path}`, {
+    method: init.method,
+    headers: { authorization: `Bearer ${k}`, ...(init.body ? { "content-type": "application/json" } : {}) },
+    ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+    signal: AbortSignal.timeout(30_000),
+    cache: "no-store",
+  });
+  const json = (await res.json().catch(() => null)) as (SivanAnswer & { error?: { code?: string; message?: string } }) | null;
+  if (!res.ok || !json?.intent) {
+    const msg = json?.error?.message ?? `Sivan answered ${res.status}.`;
+    throw new SivanError(msg, res.status >= 400 && res.status < 500 ? 400 : 502);
+  }
+  return json;
+}
+
+export function createPayoutIntent(input: { cngnAmount: number; bankCode: string; accountNumber: string; senderWallet: string; agentId: string }) {
+  return call("/api/v1/cngn/payout-intents", { method: "POST", body: input });
+}
+
+export function confirmPayoutIntent(id: string, celoTxHash: string) {
+  return call(`/api/v1/cngn/payout-intents/${encodeURIComponent(id)}/confirm`, { method: "POST", body: { celoTxHash } });
+}
+
+export function getPayoutIntent(id: string) {
+  return call(`/api/v1/cngn/payout-intents/${encodeURIComponent(id)}`, { method: "GET" });
+}
+
+/** What the browser gets: everything needed to pay and show, nothing Sivan-internal. */
+export function publicIntent(i: SivanIntent) {
+  return {
+    id: i.id,
+    environment: i.environment,
+    treasuryWallet: i.treasuryWallet,
+    expectedCngnRaw: i.expectedCngnRaw,
+    receivedCngnRaw: i.receivedCngnRaw,
+    grossNgn: i.grossNgn,
+    feeNgn: i.unifiedFeeNgn,
+    netNgn: i.netPayoutNgn,
+    bankCode: i.bankCode,
+    bankName: i.bankName,
+    accountNumber: i.accountNumber,
+    accountName: i.accountName,
+    status: i.status,
+    providerReference: i.providerReference,
+    refundStatus: i.refundStatus ?? null,
+    refundTxHash: i.refundTxHash ?? null,
+    celoTxHash: i.celoTxHash,
+    expiresAt: i.expiresAt,
+    completedAt: i.completedAt,
+  };
+}

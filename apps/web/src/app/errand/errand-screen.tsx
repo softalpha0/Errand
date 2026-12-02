@@ -10,6 +10,19 @@ import { Button, Card, CardHeader, ErrorNote, Field, Pill, inputClass } from "@/
 import { short, txUrl } from "@/lib/celo";
 import { receiptLink } from "@/lib/receipt-link";
 import { loadSession, sessionUsable, type StoredSession } from "@/lib/session";
+import {
+  MIN_TIME_LEFT_MS,
+  SANDBOX_TX_HASH,
+  bankConfig,
+  confirmBankIntent,
+  createBankIntent,
+  describeStatus,
+  isPaid,
+  waitForPayout,
+  type BankConfig,
+  type BankIntent,
+} from "@/lib/bank";
+import { BANKS, BANK_MAX_NGN, BANK_MIN_NGN, maskAccount } from "@/lib/banks";
 import { loadWallet, type StoredWallet } from "@/lib/wallet";
 import {
   LowBalanceError,
@@ -25,6 +38,7 @@ import {
   receiptCurrency,
   runErrand,
   runSessionErrand,
+  saveReceipt,
   sessionPayoutToken,
   type Availability,
   type ConnectedWallet,
@@ -73,6 +87,15 @@ export function ErrandScreen() {
   const [errandWallet, setErrandWallet] = useState<{ wallet: StoredWallet; session: StoredSession & { deviceKey: `0x${string}` } } | null>(null);
   const [useSession, setUseSession] = useState(false);
   const [sessionUsdt, setSessionUsdt] = useState<bigint | null>(null);
+  // Bank payouts through Sivan (Naira only).
+  const [bankCfg, setBankCfg] = useState<BankConfig | null>(null);
+  const [dest, setDest] = useState<"wallet" | "bank">("wallet");
+  const [bankCode, setBankCode] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [intent, setIntent] = useState<BankIntent | null>(null);
+  const [checkingAccount, setCheckingAccount] = useState(false);
+  const [bankResult, setBankResult] = useState<BankIntent | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     setHistory(loadReceipts());
@@ -92,12 +115,20 @@ export function ErrandScreen() {
     currencyAvailability()
       .then((list) => setAvailability(Object.fromEntries(list.map((a) => [a.code, a]))))
       .catch(() => setAvailability({}));
+    bankConfig()
+      .then(setBankCfg)
+      .catch(() => setBankCfg({ enabled: false, environment: null }));
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
   }, []);
 
   function pick(c: LocalCurrency) {
     if (running) return;
     setCurrency(c);
     setAmount(DEFAULT_AMOUNT[c.code] ?? "10");
+    if (c.code !== "NGN") setDest("wallet");
+    setIntent(null);
+    setBankResult(null);
     setSteps({});
     setReceipt(null);
     setError(null);
@@ -111,12 +142,21 @@ export function ErrandScreen() {
     }
   }, [amount, currency]);
 
+  const bankMode = dest === "bank" && currency.code === "NGN";
+  const payerAddress = (useSession && errandWallet ? errandWallet.wallet.address : wallet?.address) as Address | undefined;
+  const effectiveRecipient = bankMode ? (intent?.treasuryWallet ?? "") : recipient.trim();
+
+  // Any change to the payout details makes the checked account stale.
+  useEffect(() => {
+    setIntent(null);
+  }, [amount, bankCode, accountNumber, payerAddress, dest]);
+
   const findings = useMemo(() => {
     if (amountAtomic === null) return [{ rule: "E1", reason: `Enter an amount like ${DEFAULT_AMOUNT[currency.code]} (no currency sign).` }];
-    return checkErrandRequest({ localToken: currency.token.address, amountAtomic, recipient: recipient.trim() || "0x", payer: wallet?.address }).filter(
-      (f) => !(f.rule === "E2" && recipient.trim() === ""),
+    return checkErrandRequest({ localToken: currency.token.address, amountAtomic, recipient: effectiveRecipient || "0x", payer: wallet?.address }).filter(
+      (f) => !(f.rule === "E2" && effectiveRecipient === ""),
     );
-  }, [amountAtomic, recipient, wallet, currency]);
+  }, [amountAtomic, effectiveRecipient, wallet, currency]);
 
   const avail = availability?.[currency.code];
   const costFindings = preview?.status === "preview" && preview.takerPays ? checkErrandCost(BigInt(preview.takerPays)) : [];
@@ -138,6 +178,84 @@ export function ErrandScreen() {
     return () => clearTimeout(t);
   }, [amountAtomic, currency, unavailable]);
 
+  const bankAmountOk = /^\d+$/.test(amount.trim()) && Number(amount) >= BANK_MIN_NGN && Number(amount) <= BANK_MAX_NGN;
+  const intentTimeLeft = intent ? new Date(intent.expiresAt).getTime() - now : 0;
+
+  async function onCheckAccount() {
+    if (!payerAddress) return;
+    setError(null);
+    setBankResult(null);
+    setCheckingAccount(true);
+    try {
+      const i = await createBankIntent({ amountNgn: Number(amount), bankCode, accountNumber: accountNumber.replace(/\s/g, ""), senderWallet: payerAddress });
+      // Errand pays exactly what it asked for: Sivan must want exactly the naira typed, 1 cNGN each.
+      if (amountAtomic === null || i.expectedCngnRaw !== amountAtomic.toString()) throw new Error("Sivan asked for a different cNGN amount than you typed. Nothing was sent.");
+      setIntent(i);
+      setNow(Date.now());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCheckingAccount(false);
+    }
+  }
+
+  /** Sandbox: nothing on Celo. Sivan's sandbox takes a placeholder hash and simulates the payout. */
+  async function runSandboxBank(i: BankIntent) {
+    setRunning(true);
+    setError(null);
+    try {
+      await confirmBankIntent(i.id, SANDBOX_TX_HASH);
+      await waitForPayout(i.id, setBankResult, 60_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  /** After the cNGN payout to Sivan's treasury: tell Sivan the tx, follow the bank payout, put it on the receipt. */
+  async function finishBank(r: Receipt, i: BankIntent) {
+    if (r.status !== "done" || !r.txs.payout) return r;
+    let last = i;
+    try {
+      last = await confirmBankIntent(i.id, r.txs.payout);
+      setBankResult(last);
+      last = await waitForPayout(i.id, setBankResult);
+    } catch (e) {
+      setError(`The cNGN reached Sivan (${short(r.txs.payout)}), but checking the bank payout failed: ${e instanceof Error ? e.message : String(e)}. Sivan refunds the cNGN to your wallet if the payout fails.`);
+    }
+    const withBank: Receipt = {
+      ...r,
+      bank: {
+        intentId: i.id,
+        bankName: i.bankName,
+        account: maskAccount(i.accountNumber),
+        netNgn: i.netNgn,
+        feeNgn: i.feeNgn,
+        status: last.status,
+        ...(last.providerReference ? { providerReference: last.providerReference } : {}),
+        ...(last.refundTxHash ? { refundTxHash: last.refundTxHash as `0x${string}` } : {}),
+      },
+    };
+    saveReceipt(withBank);
+    return withBank;
+  }
+
+  /** Bank mode guard before anything is sent. Returns false (with an error shown) when the run must not start. */
+  function bankPreflight(): boolean {
+    if (!bankMode) return true;
+    if (!intent) {
+      setError("Check the account first.");
+      return false;
+    }
+    if (new Date(intent.expiresAt).getTime() - Date.now() < MIN_TIME_LEFT_MS) {
+      setIntent(null);
+      setError("Sivan's payout request is about to expire. Check the account again to get a fresh one.");
+      return false;
+    }
+    return true;
+  }
+
   async function onConnect() {
     setError(null);
     try {
@@ -152,6 +270,8 @@ export function ErrandScreen() {
 
   async function onRun() {
     if (amountAtomic === null) return;
+    if (!bankPreflight()) return;
+    if (bankMode && intent && intent.environment === "sandbox") return runSandboxBank(intent);
     if (useSession && errandWallet) return onRunSession();
     if (!wallet) return;
     setError(null);
@@ -160,10 +280,11 @@ export function ErrandScreen() {
     setSteps({});
     setRunning(true);
     try {
-      const r = await runErrand({ currency, amountAtomic, recipient: recipient.trim() as Address, label: label.trim().slice(0, 40) }, wallet, (u) =>
+      const bankIntent = bankMode ? intent : null;
+      const r = await runErrand({ currency, amountAtomic, recipient: effectiveRecipient as Address, label: bankIntent ? `${bankIntent.bankName} ${maskAccount(bankIntent.accountNumber)}` : label.trim().slice(0, 40) }, wallet, (u) =>
         setSteps((s) => ({ ...s, [u.id]: u })),
       );
-      setReceipt(r);
+      setReceipt(bankIntent ? await finishBank(r, bankIntent) : r);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setLowBalance(e instanceof LowBalanceError);
@@ -184,10 +305,14 @@ export function ErrandScreen() {
     setSteps({});
     setRunning(true);
     try {
-      const r = await runSessionErrand({ currency, amountAtomic, recipient: recipient.trim() as Address, label: label.trim().slice(0, 40) }, errandWallet.wallet, errandWallet.session, (u) =>
-        setSteps((s) => ({ ...s, [u.id]: u })),
+      const bankIntent = bankMode ? intent : null;
+      const r = await runSessionErrand(
+        { currency, amountAtomic, recipient: effectiveRecipient as Address, label: bankIntent ? `${bankIntent.bankName} ${maskAccount(bankIntent.accountNumber)}` : label.trim().slice(0, 40) },
+        errandWallet.wallet,
+        errandWallet.session,
+        (u) => setSteps((s) => ({ ...s, [u.id]: u })),
       );
-      setReceipt(r);
+      setReceipt(bankIntent ? await finishBank(r, bankIntent) : r);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -202,8 +327,16 @@ export function ErrandScreen() {
   const sessionToken = errandWallet ? sessionPayoutToken(errandWallet.session) : null;
   const sessionCurrencyMismatch = Boolean(useSession && sessionToken && sessionToken.toLowerCase() !== currency.token.address.toLowerCase());
 
+  // A sandbox bank run sends nothing on Celo, so it doesn't need a Textile price.
+  const sandboxBank = bankMode && intent?.environment === "sandbox";
   const ready =
-    (wallet || (useSession && errandWallet && !sessionCurrencyMismatch)) && amountAtomic !== null && recipient.trim() !== "" && findings.length === 0 && costFindings.length === 0 && preview?.status === "preview" && !running && !unavailable;
+    (wallet || (useSession && errandWallet && !sessionCurrencyMismatch)) &&
+    amountAtomic !== null &&
+    effectiveRecipient !== "" &&
+    (!bankMode || (bankAmountOk && intent !== null && intentTimeLeft > MIN_TIME_LEFT_MS)) &&
+    findings.length === 0 &&
+    !running &&
+    (sandboxBank || (costFindings.length === 0 && preview?.status === "preview" && !unavailable));
 
   return (
     <div className="flex flex-col gap-4">
@@ -240,15 +373,94 @@ export function ErrandScreen() {
       </Card>
 
       <Card>
-        <CardHeader title="The errand" sub={`The recipient gets exactly this much, in ${currency.token.symbol} on Celo.`} />
+        <CardHeader
+          title="The errand"
+          sub={bankMode ? "Errand converts to cNGN and Sivan pays it out in naira to the bank account." : `The recipient gets exactly this much, in ${currency.token.symbol} on Celo.`}
+        />
+        {currency.code === "NGN" && bankCfg?.enabled ? (
+          <div className="flex flex-wrap gap-2 px-5 pt-5" role="radiogroup" aria-label="Where the money goes">
+            {(
+              [
+                ["wallet", "To a Celo wallet"],
+                ["bank", "To a Nigerian bank account"],
+              ] as const
+            ).map(([k, text]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={dest === k}
+                disabled={running}
+                onClick={() => setDest(k)}
+                className={`rounded-full border px-3.5 py-1.5 text-sm ${dest === k ? "border-accent bg-accent/10 text-ink" : "border-line text-muted hover:text-ink"}`}
+              >
+                {text}
+              </button>
+            ))}
+            {bankCfg.environment === "sandbox" ? <Pill tone="ask">Bank payouts: sandbox, simulated</Pill> : null}
+          </div>
+        ) : null}
         <div className="grid gap-5 px-5 py-5 sm:grid-cols-2">
-          <Field label={`They receive (${currency.name})`} htmlFor="amount" hint="Worth between about $1.10 and $35 while Errand is in testing.">
+          <Field label={`They receive (${currency.name})`} htmlFor="amount" hint={bankMode ? `Whole naira, ₦${BANK_MIN_NGN.toLocaleString("en-US")} to ₦${BANK_MAX_NGN.toLocaleString("en-US")} (Sivan's limits). Sivan's fee comes out of this.` : "Worth between about $1.10 and $35 while Errand is in testing."}>
             <input id="amount" inputMode="decimal" className={inputClass} value={amount} onChange={(e) => setAmount(e.target.value)} disabled={running} />
           </Field>
-          <Field label="Label (optional)" htmlFor="label" hint="Only saved in this browser, for your receipt.">
-            <input id="label" className={inputClass} value={label} maxLength={40} placeholder="Ada, fabric supplier" onChange={(e) => setLabel(e.target.value)} disabled={running} />
-          </Field>
-          <div className="sm:col-span-2">
+          {bankMode ? null : (
+            <Field label="Label (optional)" htmlFor="label" hint="Only saved in this browser, for your receipt.">
+              <input id="label" className={inputClass} value={label} maxLength={40} placeholder="Ada, fabric supplier" onChange={(e) => setLabel(e.target.value)} disabled={running} />
+            </Field>
+          )}
+          {bankMode ? (
+            <>
+              <Field label="Bank" htmlFor="bank">
+                <select id="bank" className={inputClass} value={bankCode} onChange={(e) => setBankCode(e.target.value)} disabled={running}>
+                  <option value="">Choose the bank</option>
+                  {BANKS.map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Account number" htmlFor="account" hint="10 digits (NUBAN).">
+                <input
+                  id="account"
+                  inputMode="numeric"
+                  className={`${inputClass} num`}
+                  value={accountNumber}
+                  maxLength={10}
+                  autoComplete="off"
+                  placeholder="0123456789"
+                  onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
+                  disabled={running}
+                />
+              </Field>
+              <div className="flex flex-col gap-3 sm:col-span-2">
+                {intent ? (
+                  <div className="rounded-2xl border border-line bg-sunken p-4 text-sm">
+                    <p className="text-muted">Sivan found this account:</p>
+                    <p className="mt-1 text-[17px] font-semibold">{intent.accountName}</p>
+                    <p className="num text-muted">
+                      {intent.bankName} · {maskAccount(intent.accountNumber)}
+                    </p>
+                    <p className="num mt-3">
+                      They get <strong>₦{intent.netNgn.toLocaleString("en-US")}</strong> in the bank · Sivan&apos;s fee ₦{intent.feeNgn.toLocaleString("en-US")}
+                    </p>
+                    <p className="mt-2 text-[13px] text-muted">
+                      Check the name with them before you send. This check stays valid for {Math.max(0, Math.floor(intentTimeLeft / 60_000))} more minutes.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <Button variant="secondary" onClick={onCheckAccount} disabled={running || checkingAccount || !payerAddress || !bankCode || accountNumber.length !== 10 || !bankAmountOk}>
+                      {checkingAccount ? "Checking with Sivan…" : "Check account"}
+                    </Button>
+                    {!payerAddress ? <p className="mt-2 text-[13px] text-muted">Choose the wallet you pay from (below) first: Sivan refunds to it if a payout fails.</p> : null}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="sm:col-span-2">
             <Field
               label="Their Celo address"
               htmlFor="recipient"
@@ -262,6 +474,7 @@ export function ErrandScreen() {
               <input id="recipient" className={`${inputClass} num`} value={recipient} spellCheck={false} autoComplete="off" placeholder="0x…" onChange={(e) => setRecipient(e.target.value)} disabled={running} />
             </Field>
           </div>
+          )}
         </div>
         <div className="border-t border-line px-5 py-4">
           {unavailable ? (
@@ -379,7 +592,7 @@ export function ErrandScreen() {
 
       <Card className="p-5">
         <Button onClick={onRun} disabled={!ready}>
-          {running ? "Running…" : amountAtomic !== null && amountAtomic > 0n ? `Send ${formatLocal(currency, amountAtomic)}` : "Send"}
+          {running ? "Running…" : sandboxBank ? "Run sandbox payout (simulated)" : amountAtomic !== null && amountAtomic > 0n ? `Send ${formatLocal(currency, amountAtomic)}` : "Send"}
         </Button>
         {Object.keys(steps).length ? (
           <ol className="mt-5 flex flex-col gap-3">
@@ -407,6 +620,21 @@ export function ErrandScreen() {
           </ol>
         ) : null}
       </Card>
+
+      {bankResult ? (
+        <Card className="p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill tone={isPaid(bankResult.status) ? "approve" : bankResult.status.startsWith("PAYOUT_") ? "block" : "ask"}>{describeStatus(bankResult.status)}</Pill>
+          </div>
+          <p className="num mt-3 text-sm">
+            ₦{bankResult.netNgn.toLocaleString("en-US")} to {bankResult.accountName} · {bankResult.bankName} {maskAccount(bankResult.accountNumber)}
+          </p>
+          {bankResult.providerReference ? <p className="num mt-1 text-[13px] text-muted">Reference {bankResult.providerReference}</p> : null}
+          {bankResult.environment === "sandbox" ? (
+            <p className="mt-2 text-[13px] text-ask">Sandbox run: nothing was sent on Celo and no naira moved. Live payouts start once Sivan switches Errand to live.</p>
+          ) : null}
+        </Card>
+      ) : null}
 
       {receipt?.status === "done" ? <ReceiptView r={{ ...receipt, ...(receipt.buyCheck?.status === "checked" ? { buy: { ok: receipt.buyCheck.ok, at: receipt.buyCheck.at, ...(receipt.buyCheck.paymentTx ? { tx: receipt.buyCheck.paymentTx } : {}) } } : {}) }} shareUrl={origin ? receiptLink(receipt, origin) : undefined} /> : null}
 
