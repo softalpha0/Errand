@@ -90,7 +90,7 @@ The recipient receives the local stablecoin (for example cNGN, ₦1 each) in the
 
 ## Proof on mainnet
 
-**Celo** (every Errand transaction carries `celo_511bb691f2f0`; full details in [evidence/celo](evidence/celo)):
+**Celo** (every errand transaction carries `celo_511bb691f2f0`; Altana grant/revoke and x402 settlements can't carry a tag today; full details in [evidence/celo](evidence/celo)):
 
 | What | Transaction |
 |---|---|
@@ -101,6 +101,9 @@ The recipient receives the local stablecoin (for example cNGN, ₦1 each) in the
 | Errand Guard paid check, Self-verified caller (agent 214) | [0x2108…1c03](https://celoscan.io/tx/0x210833696cf0e63cd10a4871a090dabee6d36b8c2532269cd1df3ebf46661c03) |
 | Errand Guard paid check, unverified caller | [0x4781…a606](https://celoscan.io/tx/0x4781a9ca5856fba1c683793ff5868e848430c1221da74c719999e439742ea606) |
 | ERC-8004 registration (agent #10107), tagged | [0x8b60…2b7c](https://celoscan.io/tx/0x8b6048637d36104e7c89d85efee0e1be8e9696fa7f00e485b79b9ee76f162b7c) |
+| Altana session errand (builder's test wallet): approve + Textile swap in one session tx, tagged `altana,celo_511bb691f2f0` | [0x278d…f0ea](https://celoscan.io/tx/0x278d9e0f14ddeeb8f6949314c8bc3b7f9a242533bcb98620a5696af041fef0ea) |
+| Altana session errand: 2,000 cNGN payout, no prompt, tagged | [0x2cfc…ec4f](https://celoscan.io/tx/0x2cfc9b83008ac8a2d103e9bfdb9c27bfd42af575b26c70a7d5990e4d69d6ec4f) |
+| Altana session granted / revoked (passkey) | [0x379e…c2cd](https://celoscan.io/tx/0x379e5590a4e3355d1c517307775c0c9e9888cf477505b37bdc0ba6e0b198c2cd) / [0x0429…6584](https://celoscan.io/tx/0x04295804240cffc35f602b33b4a40a2f0356470705534336ffcce4b8c1ce6584) |
 | Builder's test conversion, 1 USD₮ → ₦1,445.12 cNGN (test wallet, not a user) | [0x9731…528b](https://celoscan.io/tx/0x9731a44d6f3b8c117059d313b33ace04ce3ca8b2e5420b476a5efdcb1b42528b) |
 
 The first errand was run by an independent user with a wallet they funded themselves; the recipient confirmed the money arrived ([evidence/celo/first-errand.md](evidence/celo/first-errand.md)).
@@ -159,11 +162,12 @@ Only what has run on mainnet is marked **Live**.
 | Buy for me: airtime and data through Kite Passport | **Live** (5 Nov 2026) |
 | Buy for me: eSIMs, gift cards, Amazon shopping, research | Built and tested, not yet run on mainnet |
 | Book for me: table bookings by AI phone call (US and Canada) | Built and tested, not yet run on mainnet |
-| Altana passkey wallet + session (daily cap, contract allowlist, expiry, one-tap revoke) | Built and live on the site; granting switched off until Altana confirms how grant/revoke transactions can carry the attribution tag |
+| Altana passkey wallet + session errands (daily cap, 3-contract allowlist, expiry, one-tap revoke), session key on your device | **Live** (2 Dec 2026, builder's test wallet: [evidence](evidence/celo/altana-session.md)). Errand transactions carry `altana,celo_511bb691f2f0`; grant and revoke are untagged in Altana SDK 1.2.0 |
+| Send out: the wallet owner moves USD₮, cNGN or CELO out with their passkey | Built, not yet run on mainnet |
 | Repeat errands, Telegram bot, MCP server, Reppo second opinions | Built and tested |
 | Flights and hotels; payouts straight to bank accounts | Not built |
 
-Tests: 161 in total: 46 (Celo package), 20 (Errand Guard on Celo), 61 (core rules), 34 (agent). They run in GitHub Actions on every push to `main` and `celo`.
+Tests: 164 in total: 49 (Celo package), 20 (Errand Guard on Celo), 61 (core rules), 34 (agent). They run in GitHub Actions on every push to `main` and `celo`.
 
 ## Run it yourself
 
@@ -232,14 +236,16 @@ docs/                Architecture, sellers, deploy, Celo rules and sponsor notes
 ## Known limitations
 
 - Recipients of "Pay someone" get a local stablecoin in their wallet. Payout straight to a Nigerian bank account needs cNGN's merchant redemption API, which isn't set up yet.
-- Altana sessions are built but switched off until Altana confirms how grant and revoke transactions can carry the attribution tag, so today you confirm each step in your own wallet.
+- Altana grant and revoke transactions carry no attribution tag: Altana's SDK (1.2.0) tags `execute` only. Every errand transaction is tagged.
+- Session errands run in your browser (the session key lives on your device), so Errand can't run errands in the background yet. Clearing the browser's storage loses the key; grant a new session.
+- The first session grant costs about 19 CELO (about $1) in KeyStore fees, paid once from the user's wallet.
 - Errand Guard's daily limits are kept in memory and reset when the service restarts. It runs on Render's free plan, so the first call after a quiet spell can take about a minute.
 - Gift card codes and eSIM QR codes go to the paying wallet's Bitrefill account. Errand confirms delivery but doesn't show the code.
 - MiniPay support is for running Errand inside MiniPay, not a MiniPay listing.
 
 ## What's next
 
-- Altana sessions: Errand works within a daily limit you set and can be switched off in one tap.
+- Background errands under an Altana session (scheduled payments without the browser open).
 - Payouts straight to bank accounts, so recipients don't need a crypto wallet.
 - Run eSIMs, gift cards, shopping and table bookings on mainnet; add flights and hotels.
 - More independent users, and more local stablecoins as Textile adds liquidity.

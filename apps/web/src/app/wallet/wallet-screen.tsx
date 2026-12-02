@@ -18,6 +18,7 @@ import {
   type StoredWallet,
   type WalletState,
 } from "@/lib/wallet";
+import { SendOutCard } from "./send-out";
 
 type Phase = "loading" | "unsupported" | "none" | "working" | "ready";
 
@@ -255,6 +256,10 @@ export function WalletScreen() {
           </dl>
         )}
       </Card>
+
+      {state && (state.usdt > 0n || state.cngn > 0n || state.celo > 0n) ? (
+        <SendOutCard wallet={wallet} balances={state} registered={state.registered} onSent={() => refresh(wallet.address)} />
+      ) : null}
 
       {state && !state.registered ? (
         <Card>

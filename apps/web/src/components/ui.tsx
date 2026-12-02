@@ -120,7 +120,7 @@ export const inputClass =
 
 export function ErrorNote({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="rounded-xl border border-block/25 bg-block-soft px-4 py-3 text-sm text-block">
+    <div role="alert" className="rounded-xl border border-block/25 bg-block-soft px-4 py-3 text-sm break-words text-block [overflow-wrap:anywhere]">
       {children}
     </div>
   );

@@ -87,7 +87,7 @@ const STATUS: StatusRow[] = [
   { item: "Agent identity on Celo mainnet (ERC-8004 and Self Agent ID)", state: "live" },
   { item: "Attribution tag on every Errand transaction", state: "live" },
   { item: "Your own Altana wallet, created with a passkey (free, no transaction)", state: "try" },
-  { item: "Session with spend cap, contract allowlist, expiry and one-tap revoke", state: "building" },
+  { item: "Altana session: Errand pays from your wallet with no prompts, inside a daily cap, a 3-contract allowlist and an expiry; revoke in one tap", state: "live" },
   { item: "USD₮ → cNGN conversion on Textile FX, tagged", state: "live" },
   { item: "Errands on the site: an exact amount in ₦, Rp, AR$ or R$ to the person you name, from your own wallet", state: "live" },
   { item: "Shareable receipts that re-check every transaction on Celo when opened", state: "live" },
@@ -159,14 +159,14 @@ const RULES: { rule: string; detail: string; tag: string }[] = [
   { rule: "Never pays the same thing twice", detail: "Each purchase has one idempotency key, so a retry can't charge you again.", tag: "always" },
   { rule: "Asks you when it isn't sure", detail: "Judgement calls, such as which package to buy, come back to you as a question.", tag: "always" },
   { rule: "Writes every step down", detail: "Every Errand transaction carries its tag and a receipt anyone can re-check on Celo.", tag: "always" },
-  { rule: "Stop it in one tap", detail: "With an Altana session you can revoke Errand's access in one transaction. Built; switched on once Altana confirms tagging.", tag: "coming" },
+  { rule: "Stop it in one tap", detail: "With an Altana session you can revoke Errand's access in one transaction. After that, any attempt with the old session key is refused.", tag: "always" },
 ];
 
 const LIMITS = [
-  ["It isn't a bank.", "Errand never holds your money. It acts from your own wallet, and you confirm each step."],
+  ["It isn't a bank.", "Errand never holds your money. It acts from your own wallet: you confirm each step, or it acts inside the session limits you set."],
   ["Recipients get stablecoins, not bank money (yet).", "They receive cNGN, IDRX, wARS or wBRL in their wallet. Bank payouts are next."],
   ["Payments can't be undone.", "Check the recipient's address with them first. Errand checks that it's valid, not that it's theirs."],
-  ["Altana sessions aren't on yet.", "Until they are, there's no spending allowance: every errand needs your confirmation."],
+  ["A session costs about $1 to set up.", "Granting the first session registers two keys in Altana's public KeyStore, paid once in CELO from your wallet. Session errands run while this browser is open."],
   ["Buy-for-me errands pay on Base.", "They go through your Kite Passport in USDC on Base, not on Celo."],
   ["Checks lower the risk; they don't remove it.", "Rules catch the wrong contract, price or recipient. They can't know a seller will deliver."],
 ];

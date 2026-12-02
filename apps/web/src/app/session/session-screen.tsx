@@ -6,7 +6,7 @@ import { EXPIRY_CHOICES_DAYS, describeAllowlist, expiryFromNow, toAtomic6 } from
 import { LOCAL_CURRENCIES, currencyByCode, currencyByToken, toAtomic, type LocalCurrency } from "@errand/celo/currencies";
 import { Button, Card, CardHeader, ErrorNote, Field, LinkButton, Pill, Skeleton, inputClass } from "@/components/ui";
 import { addressUrl, short, txUrl } from "@/lib/celo";
-import { grant, loadSession, quoteGrant, revoke, type QuoteView, type StoredSession } from "@/lib/session";
+import { grant, loadSession, quoteGrant, revoke, tryRevokedSession, type QuoteView, type RevokeProof, type StoredSession } from "@/lib/session";
 import { explainError, loadWallet, type StoredWallet } from "@/lib/wallet";
 
 type Phase = "loading" | "no-wallet" | "form" | "active" | "ended";
@@ -55,7 +55,8 @@ export function SessionScreen() {
   const [naira, setNaira] = useState("7000");
   const [days, setDays] = useState<number>(7);
   const [quote, setQuote] = useState<QuoteView | null>(null);
-  const [busy, setBusy] = useState<"" | "quote" | "grant" | "revoke">("");
+  const [busy, setBusy] = useState<"" | "quote" | "grant" | "revoke" | "proof">("");
+  const [proof, setProof] = useState<RevokeProof | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -119,6 +120,17 @@ export function SessionScreen() {
       setPhase("ended");
     } catch (e) {
       setError(explainError(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function onProve() {
+    if (!session) return;
+    setBusy("proof");
+    setProof(null);
+    try {
+      setProof(await tryRevokedSession(session));
     } finally {
       setBusy("");
     }
@@ -203,6 +215,29 @@ export function SessionScreen() {
             </Button>
           </Card>
         ) : (
+          <>
+          {revoked ? (
+            <Card className="p-5">
+              <h2 className="text-[15px] font-semibold">Check the revoke on Celo</h2>
+              <p className="mt-1 text-sm text-muted">
+                Errand tries one harmless call with the revoked session key (set Textile&apos;s USD₮ allowance to 0). It should be refused. No passkey needed.
+              </p>
+              <Button variant="secondary" className="mt-4" onClick={onProve} disabled={busy !== ""}>
+                {busy === "proof" ? "Trying…" : "Try the revoked session"}
+              </Button>
+              {proof ? (
+                <div className="mt-4 flex flex-col gap-2 text-sm">
+                  <Pill tone={proof.refused ? "approve" : "block"}>{proof.refused ? "Refused, as it should be" : "Not refused"}</Pill>
+                  <p className="num break-words text-[13px] text-muted">{proof.detail}</p>
+                  {proof.transactionHash ? (
+                    <a href={txUrl(proof.transactionHash)} className="num text-accent underline decoration-accent/30 underline-offset-4" rel="noreferrer">
+                      {short(proof.transactionHash)} ↗
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
           <Card className="p-5">
             <h2 className="text-[15px] font-semibold">Need Errand again?</h2>
             <p className="mt-1 text-sm text-muted">Grant a new session with fresh limits.</p>
@@ -217,6 +252,7 @@ export function SessionScreen() {
               Set up a new session
             </Button>
           </Card>
+          </>
         )}
       </div>
     );

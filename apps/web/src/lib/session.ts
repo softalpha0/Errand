@@ -173,3 +173,28 @@ export async function executeWithSession(stored: StoredSession & { deviceKey: He
     ...(result.feeToken ? { feeToken: result.feeToken } : {}),
   };
 }
+
+export type RevokeProof = { refused: boolean; detail: string; transactionHash?: Hex };
+
+/**
+ * Proves a revoke on chain, not just on this page: tries one harmless allowlisted call (set Textile's
+ * USD₮ allowance to 0) with the revoked session key. Altana's relay or the wallet should refuse it.
+ * If it ever went through, it changed nothing (an allowance of 0) and the page says so plainly.
+ */
+export async function tryRevokedSession(stored: StoredSession): Promise<RevokeProof> {
+  if (!stored.deviceKey) return { refused: true, detail: "This browser no longer has the session key, so nothing here can use the session." };
+  const { encodeFunctionData } = await import("viem");
+  const { TEXTILE_REACTOR } = await import("@errand/celo/session");
+  const data = encodeFunctionData({
+    abi: [{ type: "function", name: "approve", stateMutability: "nonpayable", inputs: [{ name: "spender", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ type: "bool" }] }],
+    functionName: "approve",
+    args: [TEXTILE_REACTOR, 0n],
+  });
+  try {
+    const r = await executeWithSession(stored as StoredSession & { deviceKey: Hex }, [{ to: USDT.address, data }]);
+    if (r.status === "CONFIRMED") return { refused: false, detail: "The call went through: the session still works on chain.", ...(r.transactionHash ? { transactionHash: r.transactionHash } : {}) };
+    return { refused: true, detail: `Altana's relay reported ${r.status}.`, ...(r.transactionHash ? { transactionHash: r.transactionHash } : {}) };
+  } catch (e) {
+    return { refused: true, detail: e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300) };
+  }
+}
