@@ -118,8 +118,12 @@ export function ErrandScreen() {
     );
   }, [amountAtomic, recipient, wallet, currency]);
 
-  const costFindings = preview?.status === "preview" && preview.takerPays ? checkErrandCost(BigInt(preview.takerPays)) : [];
   const avail = availability?.[currency.code];
+  const costFindings = preview?.status === "preview" && preview.takerPays ? checkErrandCost(BigInt(preview.takerPays)) : [];
+  // Thin liquidity: Textile can only fill errands up to its current depth for this currency.
+  if (preview?.status === "preview" && preview.takerPays && avail?.limited && avail.depthUsd !== undefined && Number(BigInt(preview.takerPays)) / 1e6 > avail.depthUsd) {
+    costFindings.push({ rule: "E1", reason: `Textile FX has only about $${avail.depthUsd.toFixed(2)} of ${currency.token.symbol} right now. Send a smaller amount or try later.` });
+  }
   const unavailable = avail && !avail.available;
 
   useEffect(() => {
@@ -227,6 +231,7 @@ export function ErrandScreen() {
                   {a?.perUsdt ? ` · ${c.sign}${a.perUsdt.toLocaleString("en-US", { maximumFractionDigits: 2 })}/USD₮` : ""}
                 </span>
                 {off ? <span className="text-[12px] text-ask">Not available now</span> : null}
+                {!off && a?.limited && a.depthUsd !== undefined ? <span className="num text-[12px] text-ask">Up to ${a.depthUsd.toFixed(2)} now</span> : null}
               </button>
             );
           })}

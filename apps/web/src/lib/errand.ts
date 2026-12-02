@@ -114,7 +114,7 @@ export function previewCost(currency: LocalCurrency, amountAtomic: bigint): Prom
   return api<Preview>("/api/textile/preview", { currency: currency.code, buyAmount: amountAtomic.toString() });
 }
 
-export type Availability = { code: string; available: boolean; reason?: string; perUsdt?: number; depthUsd?: number };
+export type Availability = { code: string; available: boolean; limited?: boolean; reason?: string; perUsdt?: number; depthUsd?: number };
 
 export function currencyAvailability(): Promise<Availability[]> {
   return api<Availability[]>("/api/textile/currencies");
