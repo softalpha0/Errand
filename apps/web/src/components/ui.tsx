@@ -51,7 +51,11 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 
 /** Page title block for the app screens: step progress, big title, intro, soft glow. */
 export function PageHero({ step, title, children }: { step?: 1 | 2 | 3; title: ReactNode; children?: ReactNode }) {
-  const steps = ["Wallet", "Session", "Errand"];
+  const steps = [
+    { label: "Wallet", href: "/wallet" },
+    { label: "Session", href: "/session" },
+    { label: "Errand", href: "/errand" },
+  ];
   return (
     <div className="relative">
       <div aria-hidden className="glow glow-green -top-40 max-w-[100vw] left-1/2 h-[380px] w-[620px] -translate-x-1/2" />
@@ -59,15 +63,21 @@ export function PageHero({ step, title, children }: { step?: 1 | 2 | 3; title: R
         {step ? (
           <ol className="flex items-center gap-1.5 text-[13px] sm:gap-2" aria-label={`Step ${step} of 3`}>
             {steps.map((s, i) => (
-              <li key={s} className="flex items-center gap-1.5 sm:gap-2">
-                <span
+              <li key={s.href} className="flex items-center gap-1.5 sm:gap-2">
+                <Link
+                  href={s.href}
+                  aria-current={i + 1 === step ? "step" : undefined}
                   className={cx(
-                    "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 font-medium sm:px-3",
-                    i + 1 === step ? "bg-accent text-accent-ink" : i + 1 < step ? "bg-accent-soft text-accent" : "border border-line-strong text-muted",
+                    "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 font-medium transition-colors sm:px-3",
+                    i + 1 === step
+                      ? "bg-accent text-accent-ink"
+                      : i + 1 < step
+                        ? "bg-accent-soft text-accent hover:brightness-125"
+                        : "border border-line-strong text-muted hover:border-ink/40 hover:text-ink",
                   )}
                 >
-                  <span className="num">{i + 1}</span> {s}
-                </span>
+                  <span className="num">{i + 1}</span> {s.label}
+                </Link>
                 {i < steps.length - 1 ? <span aria-hidden className="h-px w-2 bg-line-strong sm:w-8" /> : null}
               </li>
             ))}
