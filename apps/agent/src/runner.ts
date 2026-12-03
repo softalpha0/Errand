@@ -419,6 +419,7 @@ async function decide(e: Errand, c: PaymentCandidate, step: PlanStep | null): Pr
           earlierFacts: allFacts(e).slice(-20),
           earlierDecisions: e.decisions.slice(-10).map((d) => ({ decision: d.decision, reason: d.reason, url: d.candidate.url })),
           constraints: guardConstraints(e.plan?.constraints ?? [], step?.type),
+          maxPerPaymentUsd: e.maxPerPaymentUsd,
         });
         servResult = { outcome: reply.decision, rule: meta.model.startsWith("gr_") ? "serv.graph" : "serv.shadow_agent", reason: reply.reason };
         servRequestId = meta.requestId;

@@ -17,7 +17,7 @@ import { PLAN_JSON_SCHEMA, PlanSchema, type Plan } from "@errand/core";
 import { z } from "zod";
 import { env } from "./env";
 import { log } from "./log";
-import { catalogText, conditionSystemPrompt, guardSystemPrompt, plannerGuide, plannerSystemPrompt, readerSystemPrompt, summarySystemPrompt } from "./prompts";
+import { catalogEntries, conditionSystemPrompt, guardSystemPrompt, plannerGuide, plannerSystemPrompt, readerSystemPrompt, summarySystemPrompt } from "./prompts";
 
 let client: OpenAI | null = null;
 function serv(): OpenAI {
@@ -115,7 +115,7 @@ export async function plan(input: {
     maxPerPaymentUsd: input.maxPerPaymentUsd,
     country,
     today,
-    stepTypes: catalogText(),
+    stepTypes: catalogEntries(),
     inputsGuide: plannerGuide({ defaultCountry: country, today }),
     answers: input.answers ?? [],
     feedback: input.feedback ?? [],
@@ -152,6 +152,8 @@ export interface GuardInput {
   earlierDecisions: { decision: string; reason: string; url: string }[];
   /** The user's scope: brand, country, carrier, who it is for... */
   constraints: string[];
+  /** The most one payment may be. Falls back to the price when unknown. */
+  maxPerPaymentUsd?: number;
 }
 
 export async function guard(input: GuardInput): Promise<{ reply: GuardReply; meta: ServMeta }> {
@@ -168,16 +170,51 @@ export async function guard(input: GuardInput): Promise<{ reply: GuardReply; met
   return guardShadow(input);
 }
 
+const GuardV3Reply = z.object({
+  verdict: z.enum(["pay", "ask", "block"]),
+  code: z.string(),
+  reason: z.string().min(1),
+});
+
+/** The flat run input errand-guard-v3 validates against (its Input schema). */
+export function guardV3Input(input: GuardInput) {
+  const p = (input.payment ?? {}) as Record<string, unknown>;
+  const step = (input.step ?? null) as { purpose?: string; maxUsd?: number } | null;
+  const priceUsd = typeof p.priceUsd === "number" ? p.priceUsd : 0;
+  const planned = typeof p.plannedProductUsd === "number" ? p.plannedProductUsd : undefined;
+  const scope = input.constraints.length ? ` (Scope: ${input.constraints.join("; ")})` : "";
+  const sellerText = input.earlierFacts.join("\n").slice(-4000);
+  return {
+    task: `${input.task}${scope}`.slice(0, 2000),
+    stepPurpose: step?.purpose ?? "External payment check",
+    product: String(p.note || p.url || "payment").slice(0, 300),
+    sellerText: sellerText || null,
+    priceUsd,
+    plannedMaxUsd: step?.maxUsd ?? planned ?? priceUsd,
+    maxPerPaymentUsd: input.maxPerPaymentUsd ?? priceUsd,
+    budgetUsd: input.budgetUsd,
+    spentUsd: input.spentUsd,
+    // The rules already blocked anything off the allowlist or paid twice before the graph is asked.
+    endpointAllowed: true,
+    alreadyPaidThisStep: false,
+  };
+}
+
 async function guardGraph(input: GuardInput): Promise<{ reply: GuardReply; meta: ServMeta }> {
-  {
-    // Graphs: /v1/responses, gr_ id as model, run input in `instructions`, no streaming.
-    const { data, response } = await serv()
-      .responses.create({ model: env.serv.guardGraphId, instructions: JSON.stringify(input) })
-      .withResponse();
-    const text = data.output_text ?? "";
-    const reply = GuardReply.parse(parseJsonLoose(text));
-    return { reply, meta: { requestId: response.headers.get("x-openserv-request-id") ?? data.id ?? null, model: env.serv.guardGraphId } };
+  const v3 = env.serv.guardGraphFormat === "v3";
+  // Graphs: /v1/responses, gr_ id as model, run input in `instructions`, no streaming.
+  const { data, response } = await serv()
+    .responses.create({ model: env.serv.guardGraphId, instructions: JSON.stringify(v3 ? guardV3Input(input) : input) })
+    .withResponse();
+  const text = data.output_text ?? "";
+  let reply: GuardReply;
+  if (v3) {
+    const r = GuardV3Reply.parse(parseJsonLoose(text));
+    reply = { decision: r.verdict === "pay" ? "approve" : r.verdict, reason: r.reason };
+  } else {
+    reply = GuardReply.parse(parseJsonLoose(text));
   }
+  return { reply, meta: { requestId: response.headers.get("x-openserv-request-id") ?? data.id ?? null, model: env.serv.guardGraphId } };
 }
 
 async function guardShadow(input: GuardInput): Promise<{ reply: GuardReply; meta: ServMeta }> {

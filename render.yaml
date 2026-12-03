@@ -21,6 +21,8 @@ services:
         sync: false
       - key: SERV_GUARD_GRAPH_ID
         sync: false
+      - key: SERV_GUARD_GRAPH_FORMAT
+        value: v3
       - key: SERV_GUARD_VERSION
         sync: false
       - key: SERV_PLAN_GRAPH_ID

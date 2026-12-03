@@ -1,7 +1,29 @@
 import { ENDPOINTS, PLANNABLE_STEP_TYPES, SELLERS, fixedStepCost, BUY_OVERHEAD_USD, SECOND_OPINION_USD, SHOP_FEE_USD } from "@errand/core";
 
-export function catalogText(): string {
-  const lines = PLANNABLE_STEP_TYPES.map((t) => {
+/** One allowed step type, as structured data for the errand-plan graph's script steps (no text to parse). */
+export interface CatalogEntry {
+  type: string;
+  does: string;
+  /** Exact cost in USD, or null when it depends on what is bought. */
+  fixedCostUsd: number | null;
+  /** Fees on top of the product price (buy steps) or the order cap (Amazon). 0 otherwise. */
+  feesUsd: number;
+  /** How to set maxUsd for this step, in words. */
+  costRule: string;
+}
+
+export function catalogEntries(): CatalogEntry[] {
+  return PLANNABLE_STEP_TYPES.map((t) => {
+    const cost = fixedStepCost(t);
+    const line = catalogLine(t);
+    if (t === "buy.amazon") return { type: t, does: line.desc, fixedCostUsd: null, feesUsd: SHOP_FEE_USD, costRule: `maxUsd = maxTotalUsd + ${SHOP_FEE_USD}` };
+    if (cost === null) return { type: t, does: line.desc, fixedCostUsd: null, feesUsd: Number(BUY_OVERHEAD_USD.toFixed(3)), costRule: `maxUsd = amountUsd + ${BUY_OVERHEAD_USD.toFixed(3)}` };
+    return { type: t, does: line.desc, fixedCostUsd: cost, feesUsd: 0, costRule: `maxUsd = ${cost}` };
+  });
+}
+
+function catalogLine(t: (typeof PLANNABLE_STEP_TYPES)[number]): { desc: string; price: string } {
+  {
     const cost = fixedStepCost(t);
     const ep = ENDPOINTS.find((e) => e.id === t);
     const desc =
@@ -17,9 +39,15 @@ export function catalogText(): string {
               ? "Get an independent second opinion from Reppo's evaluators on a subjective question (worth it? good choice? better option?)."
               : (ep?.summary ?? "");
     const price = t === "buy.amazon" ? `maxTotalUsd + $${SHOP_FEE_USD} Kite fee` : cost === null ? `product price + $${BUY_OVERHEAD_USD.toFixed(3)} fees` : `$${cost}`;
+    return { desc, price };
+  }
+}
+
+export function catalogText(): string {
+  return PLANNABLE_STEP_TYPES.map((t) => {
+    const { desc, price } = catalogLine(t);
     return `- ${t}: ${desc} Cost: ${price}.`;
-  });
-  return lines.join("\n");
+  }).join("\n");
 }
 
 export function plannerSystemPrompt(opts: { defaultCountry: string; today: string }): string {

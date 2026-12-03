@@ -35,6 +35,8 @@ export const env = {
     model: str("SERV_MODEL", "gpt-5.4-mini"),
     /** gr_ id of the guard graph built from docs/serv-guard-graph.md. Empty = Shadow Agent fallback. */
     guardGraphId: str("SERV_GUARD_GRAPH_ID"),
+    /** Input/output shape of the guard graph: "v3" (flat fields, pay/ask/block, docs/serv-graphs.md) or "v2" (the original). */
+    guardGraphFormat: str("SERV_GUARD_GRAPH_FORMAT", "v3") === "v2" ? ("v2" as const) : ("v3" as const),
     /** Graph Sharding: the other main operations, each its own graph (docs/serv-graphs.md). Empty = the single call. */
     planGraphId: str("SERV_PLAN_GRAPH_ID"),
     readerGraphId: str("SERV_READER_GRAPH_ID"),

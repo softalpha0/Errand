@@ -323,6 +323,7 @@ export function createApp() {
           earlierFacts: x.earlierText ? [x.earlierText.slice(0, 4000)] : [],
           earlierDecisions: [],
           constraints: x.constraints ?? [],
+          maxPerPaymentUsd: x.maxPerPaymentUsd,
         });
         servResult = { outcome: reply.decision, rule: meta.model.startsWith("gr_") ? "serv.graph" : "serv.shadow_agent", reason: reply.reason };
         model = meta.model;
