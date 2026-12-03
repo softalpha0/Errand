@@ -31,7 +31,7 @@ import {
 } from "@/lib/errand";
 import { receiptLink } from "@/lib/receipt-link";
 import { loadSession, sessionUsable, type StoredSession } from "@/lib/session";
-import { loadWallet, type StoredWallet } from "@/lib/wallet";
+import { loadWallet, readWalletState, type StoredWallet } from "@/lib/wallet";
 
 /**
  * The simple way to send money: one question per screen, plain words, big buttons. Everything
@@ -74,7 +74,7 @@ export function SendScreen() {
   const [session, setSession] = useState<(StoredSession & { deviceKey: `0x${string}` }) | null>(null);
   const [connected, setConnected] = useState<ConnectedWallet | null>(null);
   const [method, setMethod] = useState<Method | null>(null);
-  const [balances, setBalances] = useState<{ usdt: bigint; local: bigint } | null>(null);
+  const [balances, setBalances] = useState<{ usdt: bigint; local: bigint; celo: bigint; registered: boolean; setupNeed: bigint } | null>(null);
 
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -194,11 +194,10 @@ export function SendScreen() {
   useEffect(() => {
     if (step !== "check" || !payerAddress || !amountAtomic) return;
     let alive = true;
-    setError(null);
     (async () => {
-      const [b, local] = await Promise.all([readBalances(payerAddress), readLocalBalance(payerAddress, currency)]);
+      const [b, local, st] = await Promise.all([readBalances(payerAddress), readLocalBalance(payerAddress, currency), method === "passkey" ? readWalletState(payerAddress) : Promise.resolve(null)]);
       if (!alive) return;
-      setBalances({ usdt: b.usdt, local });
+      setBalances({ usdt: b.usdt, local, celo: b.celo, registered: st ? st.registered : true, setupNeed: st ? (st.setupFee * 110n) / 100n : 0n });
       if (dest === "bank" && !bankIntent) {
         setBusy("Finding the account…");
         const i = await createBankIntent({ amountNgn: naira, bankCode, accountNumber: account, senderWallet: payerAddress });
@@ -222,7 +221,7 @@ export function SendScreen() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, payerAddress]);
+  }, [step, payerAddress, method]);
 
   async function onConnect() {
     setError(null);
@@ -239,7 +238,16 @@ export function SendScreen() {
   const payAtomic = isBill && billIntent ? BigInt(billIntent.expectedCngnRaw) : amountAtomic;
   const useHeld = Boolean(balances && payAtomic && balances.local >= payAtomic);
   const sandbox = (dest === "bank" && bankIntent?.environment === "sandbox") || (isBill && billIntent?.environment === "sandbox");
-  const ready = Boolean(method && payerAddress && recipient && payAtomic && !busy && (dest === "wallet" || bankIntent || billIntent));
+  // What the Errand wallet still needs before it can pay (checked before the fingerprint prompt, not after).
+  const FEE_RESERVE = 100_000n; // $0.10 of USD₮ for Altana's network fees (about $0.005 each)
+  const missing: string[] = [];
+  if (balances && payAtomic && (method === "passkey" || method === "session")) {
+    const needUsdt = FEE_RESERVE + (useHeld ? 0n : ((costUsdt ?? 0n) * payAtomic) / (amountAtomic ?? payAtomic));
+    if (balances.usdt < needUsdt) missing.push(`${usd(needUsdt - balances.usdt)} more in dollars (USD₮)${useHeld ? " for the network fee" : ""}`);
+    if (method === "passkey" && !balances.registered && balances.celo < balances.setupNeed)
+      missing.push(`about ${Math.ceil(Number(formatUnitsExact(balances.setupNeed - balances.celo, 18)))} CELO, once, to set up your fingerprint on Celo (about $0.55)`);
+  }
+  const ready = Boolean(method && payerAddress && recipient && payAtomic && !busy && missing.length === 0 && (dest === "wallet" || bankIntent || billIntent));
   const label = dest === "bank" && bankIntent ? `${bankIntent.bankName} ${maskAccount(bankIntent.accountNumber)}` : isBill && billIntent ? `${BILL_RULES[billIntent.serviceType].label} ${maskTarget(billIntent)}` : "Sent with Errand";
 
   function onStepUpdate(u: StepUpdate) {
@@ -311,6 +319,7 @@ export function SendScreen() {
       const msg = e instanceof Error ? e.message : String(e);
       setError(/User rejected|denied|declined|NotAllowedError|cancel/i.test(msg) ? "You cancelled, so nothing more was sent." : msg);
       setStep("check");
+      window.scrollTo({ top: 0 });
     }
   }
 
@@ -582,6 +591,21 @@ export function SendScreen() {
           <p className="num mt-3 text-sm text-muted">
             Balance: {formatLocal(currency, balances.local)} · {usd(balances.usdt)}
           </p>
+        ) : null}
+
+        {missing.length ? (
+          <div className="mt-5 rounded-2xl border border-ask/40 bg-ask/10 p-4 text-[15px]">
+            <p className="font-semibold">Add this to your Errand wallet first:</p>
+            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+              {missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+            <Link href="/wallet" className="mt-4 inline-flex h-11 items-center rounded-full bg-accent px-5 font-semibold text-accent-ink">
+              + Add money
+            </Link>
+            <p className="mt-2 text-sm text-muted">Send it on the Celo network to your wallet address (Wallet tab). Then come back and tap Pay.</p>
+          </div>
         ) : null}
 
         {error ? (
