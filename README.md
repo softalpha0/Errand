@@ -166,6 +166,7 @@ Only what has run on mainnet is marked **Live**.
 | Send out: the wallet owner moves USD₮, cNGN or CELO out with their passkey, tagged | **Live** (2 Dec 2026, builder's test wallet) |
 | Repeat errands, Telegram bot, MCP server, Reppo second opinions | Built and tested |
 | Payouts straight to Nigerian bank accounts (cNGN → naira through Sivan) | Built, tested in Sivan's sandbox only; not yet run on mainnet |
+| Nigerian bills from cNGN through Sivan: airtime and electricity (meter token on the receipt) | Built, tested in Sivan's sandbox only; not yet run on mainnet |
 | Flights and hotels | Not built |
 
 Tests: 164 in total: 49 (Celo package), 20 (Errand Guard on Celo), 61 (core rules), 34 (agent). They run in GitHub Actions on every push to `main` and `celo`.

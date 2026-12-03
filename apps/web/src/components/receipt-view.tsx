@@ -8,6 +8,7 @@ import { payoutInLogs } from "@errand/celo/rules";
 import { formatUnitsExact } from "@errand/celo/tokens";
 import { CELO, short, txUrl } from "@/lib/celo";
 import { describeStatus } from "@/lib/bank";
+import { billPaid, describeBillStatus } from "@/lib/bills";
 import { formatLocal } from "@/lib/errand";
 import type { SharedReceipt } from "@/lib/receipt-link";
 import { publicClient } from "@/lib/wallet";
@@ -87,7 +88,16 @@ export function ReceiptView({ r, shareUrl }: { r: SharedReceipt; shareUrl?: stri
           <span className="opacity-80">Errand receipt</span>
           <span className="opacity-80">{new Date(r.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
         </div>
-        {r.bank ? (
+        {r.bill ? (
+          <>
+            <p className="mt-6 text-sm opacity-80">{r.bill.serviceType === "electricity" ? "Electricity" : "Airtime"} · {r.bill.target}</p>
+            <p className="num mt-1 text-[44px] leading-none font-bold tracking-tight sm:text-6xl">₦{r.bill.billNgn.toLocaleString("en-US")}</p>
+            <p className="num mt-2 text-sm opacity-80">
+              {formatLocal(currency, amount)} cNGN{r.bill.feeNgn ? `, including Sivan's ₦${r.bill.feeNgn} fee` : ", no fee"}
+              {r.paidUsdt ? ` · cost ${usdt(r.paidUsdt)}` : ""}
+            </p>
+          </>
+        ) : r.bank ? (
           <>
             <p className="mt-6 text-sm opacity-80">Bank payout · {r.bank.bankName} {r.bank.account}</p>
             <p className="num mt-1 text-[44px] leading-none font-bold tracking-tight sm:text-6xl">₦{r.bank.netNgn.toLocaleString("en-US")}</p>
@@ -130,9 +140,22 @@ export function ReceiptView({ r, shareUrl }: { r: SharedReceipt; shareUrl?: stri
       </div>
 
       <dl className="divide-y divide-line">
-        <Row label={r.bank ? "cNGN sent to" : "To"}>
-          <span className="break-all">{r.bank ? `Sivan's payout wallet · ${short(r.recipient)}` : r.label ? `${r.label} · ${short(r.recipient)}` : r.recipient}</span>
+        <Row label={r.bank || r.bill ? "cNGN sent to" : "To"}>
+          <span className="break-all">{r.bank || r.bill ? `Sivan's payout wallet · ${short(r.recipient)}` : r.label ? `${r.label} · ${short(r.recipient)}` : r.recipient}</span>
         </Row>
+        {r.bill ? (
+          <Row label="Bill (Sivan)">
+            <span className="flex flex-wrap items-center justify-end gap-2">
+              <Pill tone={billPaid(r.bill.status) ? "approve" : r.bill.status === "AWAITING_CNGN" ? "ask" : "block"}>{describeBillStatus(r.bill.status)}</Pill>
+              {r.bill.receiptRef ? <span className="text-[13px] text-muted">Ref {r.bill.receiptRef}</span> : null}
+            </span>
+          </Row>
+        ) : null}
+        {"token" in (r.bill ?? {}) && (r.bill as { token?: string }).token ? (
+          <Row label="Meter token">
+            <span className="num text-[16px] font-semibold tracking-wider">{(r.bill as { token?: string }).token}</span>
+          </Row>
+        ) : null}
         {r.bank ? (
           <Row label="Bank payout (Sivan)">
             <span className="flex flex-wrap items-center justify-end gap-2">

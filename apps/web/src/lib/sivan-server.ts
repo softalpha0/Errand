@@ -117,3 +117,72 @@ export function publicIntent(i: SivanIntent) {
     completedAt: i.completedAt,
   };
 }
+
+/**
+ * Bills (Sivan cNGN utility intents). Route and fields from Sivan's MCP tool schema and a sandbox run
+ * from Benjamin's PC on 3 Dec 2026 (cngnu_344d… airtime ₦500 fee 0; cngnu_704d… electricity ₦1,000
+ * fee ₦100 added on top, verifiedCustomerName returned):
+ *   POST /api/v1/cngn/utility-intents { serviceType, amountNgn, phoneNumber+network | meterNumber+disco+meterType, senderWallet, agentId }
+ *   POST /api/v1/cngn/utility-intents/:id/confirm { celoTxHash }
+ *   GET  /api/v1/cngn/utility-intents/:id
+ */
+export type SivanUtilityIntent = {
+  id: string;
+  environment: string;
+  serviceType: string;
+  targetPayload: Record<string, string>;
+  verifiedCustomerName: string | null;
+  billAmountNgn: number;
+  feeNgn: number;
+  totalCngn: number;
+  expectedCngnRaw: string;
+  receivedCngnRaw: string | null;
+  treasuryWallet: string;
+  status: string;
+  celoTxHash: string | null;
+  utilityReceiptRef: string | null;
+  electricityToken: string | null;
+  failureReason: string | null;
+  expiresAt: string;
+  completedAt: string | null;
+};
+
+type UtilityAnswer = { status: string; intent: SivanUtilityIntent };
+
+async function utilityCall(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<UtilityAnswer> {
+  return (await call(path, init)) as unknown as UtilityAnswer;
+}
+
+export function createUtilityIntent(input: Record<string, string | number>) {
+  return utilityCall("/api/v1/cngn/utility-intents", { method: "POST", body: input });
+}
+
+export function confirmUtilityIntent(id: string, celoTxHash: string) {
+  return utilityCall(`/api/v1/cngn/utility-intents/${encodeURIComponent(id)}/confirm`, { method: "POST", body: { celoTxHash } });
+}
+
+export function getUtilityIntent(id: string) {
+  return utilityCall(`/api/v1/cngn/utility-intents/${encodeURIComponent(id)}`, { method: "GET" });
+}
+
+export function publicUtility(i: SivanUtilityIntent) {
+  return {
+    id: i.id,
+    environment: i.environment,
+    serviceType: i.serviceType,
+    target: i.targetPayload,
+    customerName: i.verifiedCustomerName,
+    billNgn: i.billAmountNgn,
+    feeNgn: i.feeNgn,
+    totalCngn: i.totalCngn,
+    expectedCngnRaw: i.expectedCngnRaw,
+    treasuryWallet: i.treasuryWallet,
+    status: i.status,
+    celoTxHash: i.celoTxHash,
+    receiptRef: i.utilityReceiptRef,
+    token: i.electricityToken,
+    failureReason: i.failureReason,
+    expiresAt: i.expiresAt,
+    completedAt: i.completedAt,
+  };
+}

@@ -5,7 +5,7 @@
  * the optional label the sender typed.
  */
 import type { Address, Hex } from "viem";
-import type { BankOnReceipt, BuyCheck, Receipt } from "./errand";
+import type { BankOnReceipt, BillOnReceipt, BuyCheck, Receipt } from "./errand";
 
 type Compact = {
   v: 1;
@@ -21,6 +21,7 @@ type Compact = {
   x: Receipt["txs"];
   b?: { ok: boolean; tx?: Hex; at: string }; // buy check summary
   n?: BankOnReceipt; // bank payout through Sivan (masked account, no holder name)
+  u?: Omit<BillOnReceipt, "token">; // bill through Sivan (masked target, never the meter token)
 };
 
 function toB64Url(s: string) {
@@ -48,6 +49,7 @@ export function receiptLink(r: Receipt, origin: string): string {
     x: r.txs,
     ...(b ? { b } : {}),
     ...(r.bank ? { n: r.bank } : {}),
+    ...(r.bill ? { u: { intentId: r.bill.intentId, serviceType: r.bill.serviceType, target: r.bill.target, billNgn: r.bill.billNgn, feeNgn: r.bill.feeNgn, status: r.bill.status, ...(r.bill.receiptRef ? { receiptRef: r.bill.receiptRef } : {}) } } : {}),
   };
   return `${origin}/receipt#d=${toB64Url(JSON.stringify(c))}`;
 }
@@ -74,6 +76,7 @@ export function readReceiptLink(hash: string): SharedReceipt | null {
       txs: c.x,
       ...(c.b ? { buy: c.b } : {}),
       ...(c.n && typeof c.n.bankName === "string" ? { bank: c.n } : {}),
+      ...(c.u && typeof c.u.serviceType === "string" ? { bill: c.u } : {}),
     };
   } catch {
     return null;

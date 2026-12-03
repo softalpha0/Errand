@@ -148,6 +148,8 @@ export type Receipt = {
   buyCheck?: BuyCheck;
   /** Bank payout through Sivan: the cNGN went to Sivan's treasury, Sivan paid naira to this account. */
   bank?: BankOnReceipt;
+  /** Bill paid through Sivan (airtime, electricity): the cNGN went to Sivan's treasury. */
+  bill?: BillOnReceipt;
   status: "done" | "failed";
   failure?: string;
 };
@@ -162,6 +164,19 @@ export type BankOnReceipt = {
   status: string;
   providerReference?: string;
   refundTxHash?: Hex;
+};
+
+export type BillOnReceipt = {
+  intentId: string;
+  serviceType: string;
+  /** Masked, e.g. "MTN 0801•••5678" or "IKEDC meter ••••5678". */
+  target: string;
+  billNgn: number;
+  feeNgn: number;
+  status: string;
+  receiptRef?: string;
+  /** Electricity token: kept in this browser's receipt only, never put in a share link. */
+  token?: string;
 };
 
 export type BuyCheck =

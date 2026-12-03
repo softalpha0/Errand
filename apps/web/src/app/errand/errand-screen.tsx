@@ -23,6 +23,23 @@ import {
   type BankIntent,
 } from "@/lib/bank";
 import { BANKS, BANK_MAX_NGN, BANK_MIN_NGN, maskAccount } from "@/lib/banks";
+import {
+  BILL_RULES,
+  DISCOS,
+  NETWORKS,
+  SANDBOX_BILL_TX,
+  billIntentMatches,
+  billPaid,
+  checkBill,
+  confirmBillIntent,
+  createBillIntent,
+  describeBillStatus,
+  maskTarget,
+  waitForBill,
+  type BillInput,
+  type BillIntent,
+  type BillType,
+} from "@/lib/bills";
 import { loadWallet, type StoredWallet } from "@/lib/wallet";
 import {
   LowBalanceError,
@@ -91,7 +108,15 @@ export function ErrandScreen() {
   const [sessionUsdt, setSessionUsdt] = useState<bigint | null>(null);
   // Bank payouts through Sivan (Naira only).
   const [bankCfg, setBankCfg] = useState<BankConfig | null>(null);
-  const [dest, setDest] = useState<"wallet" | "bank">("wallet");
+  const [dest, setDest] = useState<"wallet" | "bank" | "bill">("wallet");
+  const [billType, setBillType] = useState<BillType>("airtime");
+  const [phone, setPhone] = useState("");
+  const [network, setNetwork] = useState<string>("MTN");
+  const [meter, setMeter] = useState("");
+  const [disco, setDisco] = useState<string>("IKEDC");
+  const [meterType, setMeterType] = useState<"prepaid" | "postpaid">("prepaid");
+  const [billIntent, setBillIntent] = useState<BillIntent | null>(null);
+  const [billResult, setBillResult] = useState<BillIntent | null>(null);
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [intent, setIntent] = useState<BankIntent | null>(null);
@@ -134,6 +159,8 @@ export function ErrandScreen() {
     if (c.code !== "NGN") setDest("wallet");
     setIntent(null);
     setBankResult(null);
+    setBillIntent(null);
+    setBillResult(null);
     setSteps({});
     setReceipt(null);
     setError(null);
@@ -148,8 +175,16 @@ export function ErrandScreen() {
   }, [amount, currency]);
 
   const bankMode = dest === "bank" && currency.code === "NGN";
+  const billMode = dest === "bill" && currency.code === "NGN";
+  const billInput: BillInput =
+    billType === "electricity"
+      ? { serviceType: "electricity", amountNgn: Number(amount), meterNumber: meter.trim(), disco, meterType }
+      : { serviceType: "airtime", amountNgn: Number(amount), phoneNumber: phone.trim(), network };
+  const billProblem = billMode ? checkBill(billInput) : null;
+  // What actually leaves the wallet: for a bill, the bill plus Sivan's fee (agreed in the intent).
+  const payAtomic = billMode && billIntent ? BigInt(billIntent.expectedCngnRaw) : amountAtomic;
   const payerAddress = (useSession && errandWallet ? errandWallet.wallet.address : wallet?.address) as Address | undefined;
-  const effectiveRecipient = bankMode ? (intent?.treasuryWallet ?? "") : recipient.trim();
+  const effectiveRecipient = bankMode ? (intent?.treasuryWallet ?? "") : billMode ? (billIntent?.treasuryWallet ?? "") : recipient.trim();
 
   useEffect(() => {
     setHeldLocal(null);
@@ -162,7 +197,7 @@ export function ErrandScreen() {
       alive = false;
     };
   }, [payerAddress, currency, receipt]);
-  const canUseHeld = heldLocal !== null && amountAtomic !== null && amountAtomic > 0n && heldLocal >= amountAtomic;
+  const canUseHeld = heldLocal !== null && payAtomic !== null && payAtomic > 0n && heldLocal >= payAtomic;
   const useHeld = source === "held" && canUseHeld;
   useEffect(() => {
     if (canUseHeld) setSource("held");
@@ -173,6 +208,9 @@ export function ErrandScreen() {
   useEffect(() => {
     setIntent(null);
   }, [amount, bankCode, accountNumber, payerAddress, dest]);
+  useEffect(() => {
+    setBillIntent(null);
+  }, [amount, billType, phone, network, meter, disco, meterType, payerAddress, dest]);
 
   const findings = useMemo(() => {
     if (amountAtomic === null) return [{ rule: "E1", reason: `Enter an amount like ${DEFAULT_AMOUNT[currency.code]} (no currency sign).` }];
@@ -266,6 +304,18 @@ export function ErrandScreen() {
 
   /** Bank mode guard before anything is sent. Returns false (with an error shown) when the run must not start. */
   function bankPreflight(): boolean {
+    if (billMode) {
+      if (!billIntent) {
+        setError("Check the bill first.");
+        return false;
+      }
+      if (new Date(billIntent.expiresAt).getTime() - Date.now() < MIN_TIME_LEFT_MS) {
+        setBillIntent(null);
+        setError("Sivan's bill request is about to expire. Check the bill again to get a fresh one.");
+        return false;
+      }
+      return true;
+    }
     if (!bankMode) return true;
     if (!intent) {
       setError("Check the account first.");
@@ -277,6 +327,79 @@ export function ErrandScreen() {
       return false;
     }
     return true;
+  }
+
+  const billTimeLeft = billIntent ? new Date(billIntent.expiresAt).getTime() - now : 0;
+
+  async function onCheckBill() {
+    if (!payerAddress || billProblem) return;
+    setError(null);
+    setBillResult(null);
+    setCheckingAccount(true);
+    try {
+      const i = await createBillIntent({ ...billInput, senderWallet: payerAddress });
+      if (!billIntentMatches(i, billInput)) throw new Error("Sivan asked for a different amount or fee than expected. Nothing was sent.");
+      setBillIntent(i);
+      setNow(Date.now());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCheckingAccount(false);
+    }
+  }
+
+  async function runSandboxBill(i: BillIntent) {
+    setRunning(true);
+    setError(null);
+    try {
+      await confirmBillIntent(i.id, SANDBOX_BILL_TX);
+      await waitForBill(i.id, setBillResult, 60_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function finishBill(r: Receipt, i: BillIntent) {
+    if (r.status !== "done" || !r.txs.payout) return r;
+    let last = i;
+    try {
+      last = await confirmBillIntent(i.id, r.txs.payout);
+      setBillResult(last);
+      last = await waitForBill(i.id, setBillResult);
+    } catch (e) {
+      setError(`The cNGN reached Sivan (${short(r.txs.payout)}), but checking the bill failed: ${e instanceof Error ? e.message : String(e)}. Sivan refunds the cNGN if the bill can't be paid.`);
+    }
+    const withBill: Receipt = {
+      ...r,
+      bill: {
+        intentId: i.id,
+        serviceType: i.serviceType,
+        target: maskTarget(i),
+        billNgn: i.billNgn,
+        feeNgn: i.feeNgn,
+        status: last.status,
+        ...(last.receiptRef ? { receiptRef: last.receiptRef } : {}),
+        ...(last.token ? { token: last.token } : {}),
+      },
+    };
+    saveReceipt(withBill);
+    return withBill;
+  }
+
+  /** The label, recipient and amount for whichever kind of errand this is. */
+  function errandFor(): { amountAtomic: bigint; recipient: Address; label: string } | null {
+    if (payAtomic === null) return null;
+    const lbl = bankMode && intent ? `${intent.bankName} ${maskAccount(intent.accountNumber)}` : billMode && billIntent ? `${BILL_RULES[billIntent.serviceType].label} ${maskTarget(billIntent)}` : label.trim().slice(0, 40);
+    return { amountAtomic: payAtomic, recipient: effectiveRecipient as Address, label: lbl };
+  }
+
+  /** After the cNGN payment: hand over to Sivan for a bank payout or a bill, if this errand is one. */
+  async function afterPayment(r: Receipt): Promise<Receipt> {
+    if (bankMode && intent) return finishBank(r, intent);
+    if (billMode && billIntent) return finishBill(r, billIntent);
+    return r;
   }
 
   async function onConnect() {
@@ -295,6 +418,7 @@ export function ErrandScreen() {
     if (amountAtomic === null) return;
     if (!bankPreflight()) return;
     if (bankMode && intent && intent.environment === "sandbox") return runSandboxBank(intent);
+    if (billMode && billIntent && billIntent.environment === "sandbox") return runSandboxBill(billIntent);
     if (useHeld) return onRunHeld();
     if (useSession && errandWallet) return onRunSession();
     if (!wallet) return;
@@ -304,11 +428,10 @@ export function ErrandScreen() {
     setSteps({});
     setRunning(true);
     try {
-      const bankIntent = bankMode ? intent : null;
-      const r = await runErrand({ currency, amountAtomic, recipient: effectiveRecipient as Address, label: bankIntent ? `${bankIntent.bankName} ${maskAccount(bankIntent.accountNumber)}` : label.trim().slice(0, 40) }, wallet, (u) =>
-        setSteps((s) => ({ ...s, [u.id]: u })),
-      );
-      setReceipt(bankIntent ? await finishBank(r, bankIntent) : r);
+      const job = errandFor();
+      if (!job) return;
+      const r = await runErrand({ currency, ...job }, wallet, (u) => setSteps((s) => ({ ...s, [u.id]: u })));
+      setReceipt(await afterPayment(r));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setLowBalance(e instanceof LowBalanceError);
@@ -332,13 +455,10 @@ export function ErrandScreen() {
     setSteps({});
     setRunning(true);
     try {
-      const bankIntent = bankMode ? intent : null;
-      const r = await runDirectPayout(
-        { currency, amountAtomic, recipient: effectiveRecipient as Address, label: bankIntent ? `${bankIntent.bankName} ${maskAccount(bankIntent.accountNumber)}` : label.trim().slice(0, 40) },
-        via,
-        (u) => setSteps((s) => ({ ...s, [u.id]: u })),
-      );
-      setReceipt(bankIntent ? await finishBank(r, bankIntent) : r);
+      const job = errandFor();
+      if (!job) return;
+      const r = await runDirectPayout({ currency, ...job }, via, (u) => setSteps((s) => ({ ...s, [u.id]: u })));
+      setReceipt(await afterPayment(r));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setLowBalance(e instanceof LowBalanceError);
@@ -356,14 +476,10 @@ export function ErrandScreen() {
     setSteps({});
     setRunning(true);
     try {
-      const bankIntent = bankMode ? intent : null;
-      const r = await runSessionErrand(
-        { currency, amountAtomic, recipient: effectiveRecipient as Address, label: bankIntent ? `${bankIntent.bankName} ${maskAccount(bankIntent.accountNumber)}` : label.trim().slice(0, 40) },
-        errandWallet.wallet,
-        errandWallet.session,
-        (u) => setSteps((s) => ({ ...s, [u.id]: u })),
-      );
-      setReceipt(bankIntent ? await finishBank(r, bankIntent) : r);
+      const job = errandFor();
+      if (!job) return;
+      const r = await runSessionErrand({ currency, ...job }, errandWallet.wallet, errandWallet.session, (u) => setSteps((s) => ({ ...s, [u.id]: u })));
+      setReceipt(await afterPayment(r));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -379,12 +495,13 @@ export function ErrandScreen() {
   const sessionCurrencyMismatch = Boolean(useSession && sessionToken && sessionToken.toLowerCase() !== currency.token.address.toLowerCase());
 
   // A sandbox bank run sends nothing on Celo, so it doesn't need a Textile price.
-  const sandboxBank = bankMode && intent?.environment === "sandbox";
+  const sandboxBank = (bankMode && intent?.environment === "sandbox") || (billMode && billIntent?.environment === "sandbox");
   const ready =
     (wallet || (useSession && errandWallet && !sessionCurrencyMismatch)) &&
     amountAtomic !== null &&
     effectiveRecipient !== "" &&
     (!bankMode || (bankAmountOk && intent !== null && intentTimeLeft > MIN_TIME_LEFT_MS)) &&
+    (!billMode || (!billProblem && billIntent !== null && billTimeLeft > MIN_TIME_LEFT_MS)) &&
     findings.length === 0 &&
     !running &&
     (sandboxBank || useHeld || (costFindings.length === 0 && preview?.status === "preview" && !unavailable));
@@ -426,7 +543,7 @@ export function ErrandScreen() {
       <Card>
         <CardHeader
           title="The errand"
-          sub={bankMode ? "Errand converts to cNGN and Sivan pays it out in naira to the bank account." : `The recipient gets exactly this much, in ${currency.token.symbol} on Celo.`}
+          sub={bankMode ? "Errand converts to cNGN and Sivan pays it out in naira to the bank account." : billMode ? "Airtime or electricity, paid in cNGN through Sivan." : `The recipient gets exactly this much, in ${currency.token.symbol} on Celo.`}
         />
         {currency.code === "NGN" && bankCfg?.enabled ? (
           <div className="flex flex-wrap gap-2 px-5 pt-5" role="radiogroup" aria-label="Where the money goes">
@@ -434,6 +551,7 @@ export function ErrandScreen() {
               [
                 ["wallet", "To a Celo wallet"],
                 ["bank", "To a Nigerian bank account"],
+                ["bill", "Pay a bill"],
               ] as const
             ).map(([k, text]) => (
               <button
@@ -452,15 +570,103 @@ export function ErrandScreen() {
           </div>
         ) : null}
         <div className="grid gap-5 px-5 py-5 sm:grid-cols-2">
-          <Field label={`They receive (${currency.name})`} htmlFor="amount" hint={bankMode ? `Whole naira, ₦${BANK_MIN_NGN.toLocaleString("en-US")} to ₦${BANK_MAX_NGN.toLocaleString("en-US")} (Sivan's limits). Sivan's fee comes out of this.` : "Worth between about $1.10 and $35 while Errand is in testing."}>
+          <Field label={billMode ? "Bill amount (naira)" : `They receive (${currency.name})`} htmlFor="amount" hint={billMode ? `Whole naira, ₦${BILL_RULES[billType].min.toLocaleString("en-US")} to ₦${BILL_RULES[billType].max.toLocaleString("en-US")}. ${BILL_RULES[billType].feeNgn ? `Sivan adds a ₦${BILL_RULES[billType].feeNgn} fee.` : "No fee."} Below about ₦1,600 it must be paid from cNGN you already hold.` : bankMode ? `Whole naira, ₦${BANK_MIN_NGN.toLocaleString("en-US")} to ₦${BANK_MAX_NGN.toLocaleString("en-US")} (Sivan's limits). Sivan's fee comes out of this.` : "Worth between about $1.10 and $35 while Errand is in testing."}>
             <input id="amount" inputMode="decimal" className={inputClass} value={amount} onChange={(e) => setAmount(e.target.value)} disabled={running} />
           </Field>
-          {bankMode ? null : (
+          {bankMode || billMode ? null : (
             <Field label="Label (optional)" htmlFor="label" hint="Only saved in this browser, for your receipt.">
               <input id="label" className={inputClass} value={label} maxLength={40} placeholder="Ada, fabric supplier" onChange={(e) => setLabel(e.target.value)} disabled={running} />
             </Field>
           )}
-          {bankMode ? (
+          {billMode ? (
+            <>
+              <div className="flex flex-wrap gap-2 sm:col-span-2" role="radiogroup" aria-label="Bill">
+                {(["airtime", "electricity"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={billType === t}
+                    disabled={running}
+                    onClick={() => setBillType(t)}
+                    className={`rounded-full border px-3.5 py-1.5 text-sm ${billType === t ? "border-accent bg-accent/10 text-ink" : "border-line text-muted hover:text-ink"}`}
+                  >
+                    {BILL_RULES[t].label}
+                  </button>
+                ))}
+              </div>
+              {billType === "airtime" ? (
+                <>
+                  <Field label="Phone number" htmlFor="phone" hint="11 digits, like 08012345678.">
+                    <input id="phone" inputMode="numeric" maxLength={11} className={`${inputClass} num`} value={phone} placeholder="08012345678" onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} disabled={running} />
+                  </Field>
+                  <Field label="Network" htmlFor="network">
+                    <select id="network" className={inputClass} value={network} onChange={(e) => setNetwork(e.target.value)} disabled={running}>
+                      {NETWORKS.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="Meter number" htmlFor="meter">
+                    <input id="meter" inputMode="numeric" maxLength={13} className={`${inputClass} num`} value={meter} placeholder="45012345678" onChange={(e) => setMeter(e.target.value.replace(/\D/g, ""))} disabled={running} />
+                  </Field>
+                  <Field label="Electricity company" htmlFor="disco">
+                    <select id="disco" className={inputClass} value={disco} onChange={(e) => setDisco(e.target.value)} disabled={running}>
+                      {DISCOS.map((d) => (
+                        <option key={d.code} value={d.code}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <div className="flex gap-2 sm:col-span-2" role="radiogroup" aria-label="Meter type">
+                    {(["prepaid", "postpaid"] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        role="radio"
+                        aria-checked={meterType === t}
+                        disabled={running}
+                        onClick={() => setMeterType(t)}
+                        className={`rounded-full border px-3.5 py-1.5 text-sm capitalize ${meterType === t ? "border-accent bg-accent/10 text-ink" : "border-line text-muted hover:text-ink"}`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="flex flex-col gap-3 sm:col-span-2">
+                {billIntent ? (
+                  <div className="rounded-2xl border border-line bg-sunken p-4 text-sm">
+                    <p className="text-muted">{billIntent.serviceType === "electricity" ? "Sivan found this meter:" : "Ready to top up:"}</p>
+                    {billIntent.customerName ? <p className="mt-1 text-[17px] font-semibold">{billIntent.customerName}</p> : null}
+                    <p className="num text-muted">{maskTarget(billIntent)}</p>
+                    <p className="num mt-3">
+                      ₦{billIntent.billNgn.toLocaleString("en-US")} {billIntent.serviceType} · {billIntent.feeNgn ? `Sivan's fee ₦${billIntent.feeNgn}` : "no fee"} · total{" "}
+                      <strong>{billIntent.totalCngn.toLocaleString("en-US")} cNGN</strong>
+                    </p>
+                    <p className="mt-2 text-[13px] text-muted">
+                      {billIntent.serviceType === "electricity" ? "Check the name matches the meter's owner. " : "Check the number and network. "}Valid for {Math.max(0, Math.floor(billTimeLeft / 60_000))} more minutes.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <Button variant="secondary" onClick={onCheckBill} disabled={running || checkingAccount || !payerAddress || Boolean(billProblem)}>
+                      {checkingAccount ? "Checking with Sivan…" : "Check bill"}
+                    </Button>
+                    {billProblem && amount.trim() ? <p className="mt-2 text-[13px] text-ask">{billProblem}</p> : null}
+                    {!payerAddress ? <p className="mt-2 text-[13px] text-muted">Choose the wallet you pay from (below) first: Sivan refunds to it if the bill can&apos;t be paid.</p> : null}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : bankMode ? (
             <>
               <Field label="Bank" htmlFor="bank">
                 <select id="bank" className={inputClass} value={bankCode} onChange={(e) => setBankCode(e.target.value)} disabled={running}>
@@ -534,9 +740,9 @@ export function ErrandScreen() {
             <p className="text-sm text-ask">
               {currency.token.symbol} isn&apos;t available on Textile FX right now ({avail?.reason}). Pick another currency or try later.
             </p>
-          ) : findings.length || costFindings.length ? (
+          ) : findings.length || (!useHeld && !sandboxBank && costFindings.length) ? (
             <ul className="flex flex-col gap-1 text-sm text-ask">
-              {[...findings, ...costFindings].map((f) => (
+              {[...findings, ...(useHeld || sandboxBank ? [] : costFindings)].map((f) => (
                 <li key={f.reason}>{f.reason}</li>
               ))}
             </ul>
@@ -673,7 +879,7 @@ export function ErrandScreen() {
 
       <Card className="p-5">
         <Button onClick={onRun} disabled={!ready}>
-          {running ? "Running…" : sandboxBank ? "Run sandbox payout (simulated)" : useHeld && amountAtomic !== null ? `Pay ${formatLocal(currency, amountAtomic)} from your ${currency.token.symbol}` : amountAtomic !== null && amountAtomic > 0n ? `Send ${formatLocal(currency, amountAtomic)}` : "Send"}
+          {running ? "Running…" : sandboxBank ? (billMode ? "Run sandbox bill payment (simulated)" : "Run sandbox payout (simulated)") : useHeld && payAtomic !== null ? `Pay ${formatLocal(currency, payAtomic)} from your ${currency.token.symbol}` : amountAtomic !== null && amountAtomic > 0n ? `Send ${formatLocal(currency, amountAtomic)}` : "Send"}
         </Button>
         {Object.keys(steps).length ? (
           <ol className="mt-5 flex flex-col gap-3">
@@ -701,6 +907,26 @@ export function ErrandScreen() {
           </ol>
         ) : null}
       </Card>
+
+      {billResult ? (
+        <Card className="p-5">
+          <Pill tone={billPaid(billResult.status) ? "approve" : billResult.status === "AWAITING_CNGN" ? "ask" : "block"}>{describeBillStatus(billResult.status)}</Pill>
+          <p className="num mt-3 text-sm">
+            ₦{billResult.billNgn.toLocaleString("en-US")} {billResult.serviceType} · {maskTarget(billResult)}
+          </p>
+          {billResult.token ? (
+            <p className="mt-3">
+              <span className="block text-[13px] text-muted">Meter token: type this into the meter</span>
+              <span className="num text-xl font-semibold tracking-wider">{billResult.token}</span>
+            </p>
+          ) : null}
+          {billResult.receiptRef ? <p className="num mt-1 text-[13px] text-muted">Reference {billResult.receiptRef}</p> : null}
+          {billResult.failureReason ? <p className="mt-1 text-[13px] text-block">{billResult.failureReason}</p> : null}
+          {billResult.environment === "sandbox" ? (
+            <p className="mt-2 text-[13px] text-ask">Sandbox run: nothing was sent on Celo and no bill was paid. Real bills start once Sivan switches Errand to live.</p>
+          ) : null}
+        </Card>
+      ) : null}
 
       {bankResult ? (
         <Card className="p-5">
