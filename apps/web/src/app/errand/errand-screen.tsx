@@ -35,6 +35,8 @@ import {
   loadReceipts,
   previewCost,
   readBalances,
+  readLocalBalance,
+  runDirectPayout,
   receiptCurrency,
   runErrand,
   runSessionErrand,
@@ -96,6 +98,9 @@ export function ErrandScreen() {
   const [checkingAccount, setCheckingAccount] = useState(false);
   const [bankResult, setBankResult] = useState<BankIntent | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // Local stablecoin the paying wallet already holds (e.g. cNGN left over): can pay without converting.
+  const [heldLocal, setHeldLocal] = useState<bigint | null>(null);
+  const [source, setSource] = useState<"convert" | "held">("convert");
 
   useEffect(() => {
     setHistory(loadReceipts());
@@ -145,6 +150,24 @@ export function ErrandScreen() {
   const bankMode = dest === "bank" && currency.code === "NGN";
   const payerAddress = (useSession && errandWallet ? errandWallet.wallet.address : wallet?.address) as Address | undefined;
   const effectiveRecipient = bankMode ? (intent?.treasuryWallet ?? "") : recipient.trim();
+
+  useEffect(() => {
+    setHeldLocal(null);
+    if (!payerAddress) return;
+    let alive = true;
+    readLocalBalance(payerAddress, currency)
+      .then((b) => alive && setHeldLocal(b))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [payerAddress, currency, receipt]);
+  const canUseHeld = heldLocal !== null && amountAtomic !== null && amountAtomic > 0n && heldLocal >= amountAtomic;
+  const useHeld = source === "held" && canUseHeld;
+  useEffect(() => {
+    if (canUseHeld) setSource("held");
+    else setSource("convert");
+  }, [canUseHeld]);
 
   // Any change to the payout details makes the checked account stale.
   useEffect(() => {
@@ -272,6 +295,7 @@ export function ErrandScreen() {
     if (amountAtomic === null) return;
     if (!bankPreflight()) return;
     if (bankMode && intent && intent.environment === "sandbox") return runSandboxBank(intent);
+    if (useHeld) return onRunHeld();
     if (useSession && errandWallet) return onRunSession();
     if (!wallet) return;
     setError(null);
@@ -294,6 +318,33 @@ export function ErrandScreen() {
       readBalances(wallet.address)
         .then(setBalances)
         .catch(() => undefined);
+    }
+  }
+
+  /** Pays from the local stablecoin already in the wallet: one tagged transfer, no conversion. */
+  async function onRunHeld() {
+    if (amountAtomic === null) return;
+    const via = useSession && errandWallet ? ({ kind: "session", wallet: errandWallet.wallet, stored: errandWallet.session } as const) : wallet ? ({ kind: "wallet", wallet } as const) : null;
+    if (!via) return;
+    setError(null);
+    setLowBalance(false);
+    setReceipt(null);
+    setSteps({});
+    setRunning(true);
+    try {
+      const bankIntent = bankMode ? intent : null;
+      const r = await runDirectPayout(
+        { currency, amountAtomic, recipient: effectiveRecipient as Address, label: bankIntent ? `${bankIntent.bankName} ${maskAccount(bankIntent.accountNumber)}` : label.trim().slice(0, 40) },
+        via,
+        (u) => setSteps((s) => ({ ...s, [u.id]: u })),
+      );
+      setReceipt(bankIntent ? await finishBank(r, bankIntent) : r);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setLowBalance(e instanceof LowBalanceError);
+    } finally {
+      setRunning(false);
+      setHistory(loadReceipts());
     }
   }
 
@@ -336,7 +387,7 @@ export function ErrandScreen() {
     (!bankMode || (bankAmountOk && intent !== null && intentTimeLeft > MIN_TIME_LEFT_MS)) &&
     findings.length === 0 &&
     !running &&
-    (sandboxBank || (costFindings.length === 0 && preview?.status === "preview" && !unavailable));
+    (sandboxBank || useHeld || (costFindings.length === 0 && preview?.status === "preview" && !unavailable));
 
   return (
     <div className="flex flex-col gap-4">
@@ -477,7 +528,9 @@ export function ErrandScreen() {
           )}
         </div>
         <div className="border-t border-line px-5 py-4">
-          {unavailable ? (
+          {unavailable && (useHeld || sandboxBank) ? (
+            <p className="text-sm text-muted">Textile FX has no {currency.token.symbol} right now, but this payment doesn&apos;t need a conversion.</p>
+          ) : unavailable ? (
             <p className="text-sm text-ask">
               {currency.token.symbol} isn&apos;t available on Textile FX right now ({avail?.reason}). Pick another currency or try later.
             </p>
@@ -507,6 +560,34 @@ export function ErrandScreen() {
       <Card>
         <CardHeader title="Pay from" sub="Your own wallet on Celo. You confirm each step in it." aside={wallet ? <Pill tone="approve">Connected</Pill> : null} />
         <div className="px-5 py-5">
+          {canUseHeld && !sandboxBank ? (
+            <div className="mb-5 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Where the money comes from">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={source === "held"}
+                onClick={() => setSource("held")}
+                disabled={running}
+                className={`rounded-xl border px-4 py-3 text-left ${source === "held" ? "border-accent bg-accent-soft" : "border-line-strong hover:border-ink/40"}`}
+              >
+                <span className="block text-[15px] font-medium">Use the {currency.token.symbol} you hold</span>
+                <span className="num block text-[13px] text-muted">
+                  {formatLocal(currency, heldLocal ?? 0n)} in this wallet · one payment, no conversion
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={source === "convert"}
+                onClick={() => setSource("convert")}
+                disabled={running}
+                className={`rounded-xl border px-4 py-3 text-left ${source === "convert" ? "border-accent bg-accent-soft" : "border-line-strong hover:border-ink/40"}`}
+              >
+                <span className="block text-[15px] font-medium">Convert USD₮</span>
+                <span className="block text-[13px] text-muted">Textile FX converts the exact amount first</span>
+              </button>
+            </div>
+          ) : null}
           {errandWallet ? (
             <div className="mb-5 grid gap-2 sm:grid-cols-2">
               <button
@@ -592,7 +673,7 @@ export function ErrandScreen() {
 
       <Card className="p-5">
         <Button onClick={onRun} disabled={!ready}>
-          {running ? "Running…" : sandboxBank ? "Run sandbox payout (simulated)" : amountAtomic !== null && amountAtomic > 0n ? `Send ${formatLocal(currency, amountAtomic)}` : "Send"}
+          {running ? "Running…" : sandboxBank ? "Run sandbox payout (simulated)" : useHeld && amountAtomic !== null ? `Pay ${formatLocal(currency, amountAtomic)} from your ${currency.token.symbol}` : amountAtomic !== null && amountAtomic > 0n ? `Send ${formatLocal(currency, amountAtomic)}` : "Send"}
         </Button>
         {Object.keys(steps).length ? (
           <ol className="mt-5 flex flex-col gap-3">

@@ -553,3 +553,111 @@ export async function runSessionErrand(
     throw new Error(message);
   }
 }
+
+/** How much of a local stablecoin a wallet already holds (e.g. cNGN left from an earlier errand). */
+export async function readLocalBalance(address: Address, currency: LocalCurrency): Promise<bigint> {
+  return publicClient.readContract({ address: currency.token.address, abi: erc20Abi, functionName: "balanceOf", args: [address] });
+}
+
+/**
+ * Pays from the local stablecoin the wallet already holds: no Textile quote, no conversion, ONE
+ * tagged transfer. Same checks (E1/E2, R16 allowlist, R17 tag), same receipt checks and $0.01
+ * independent check as a full errand. `via` is the user's browser wallet (they confirm once) or
+ * their Altana session (no prompt; the session's cap and allowlist still bound it).
+ */
+export async function runDirectPayout(
+  input: ErrandInput,
+  via: { kind: "wallet"; wallet: ConnectedWallet } | { kind: "session"; wallet: StoredWallet; stored: StoredSession & { deviceKey: Hex } },
+  onStep: (u: StepUpdate) => void,
+): Promise<Receipt> {
+  const payer = (via.kind === "wallet" ? via.wallet.address : via.wallet.address) as Address;
+  const receipt: Receipt = {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: new Date().toISOString(),
+    label: input.label,
+    recipient: input.recipient,
+    currency: input.currency.code,
+    amountAtomic: input.amountAtomic.toString(),
+    taker: payer,
+    txs: {},
+    tagged: {},
+    status: "failed",
+    ...(via.kind === "session" ? { mode: "session" as const } : {}),
+  };
+  let current: StepId = "check";
+  const step = (id: StepId, state: StepState, extra: Omit<StepUpdate, "id" | "state"> = {}) => {
+    current = id;
+    onStep({ id, state, ...extra });
+  };
+  const token = input.currency.token;
+
+  try {
+    // 1. Checks before anything is signed
+    step("check", "running");
+    const findings = checkErrandRequest({ localToken: token.address, amountAtomic: input.amountAtomic, recipient: input.recipient, payer });
+    if (findings.length) throw new Error(explain(findings));
+    const held = await readLocalBalance(payer, input.currency);
+    if (held < input.amountAtomic) throw new LowBalanceError(`Your wallet holds ${formatLocal(input.currency, held)} ${token.symbol}; this needs ${formatLocal(input.currency, input.amountAtomic)}.`);
+    const bal = await readBalances(payer);
+    if (via.kind === "session") {
+      const s = via.stored;
+      if (s.session.walletAddress.toLowerCase() !== payer.toLowerCase()) throw new Error("This session belongs to a different wallet.");
+      if (s.session.expiry * 1000 <= Date.now()) throw new Error("Your session has expired. Give Errand a new one on the Session page.");
+      const allowedToken = sessionPayoutToken(s);
+      if (!allowedToken || allowedToken.toLowerCase() !== token.address.toLowerCase()) throw new Error("Your session doesn't allow paying out in this currency.");
+      if (bal.usdt < SESSION_FEE_RESERVE) throw new LowBalanceError(`Your Errand wallet needs about ${usdtShort(SESSION_FEE_RESERVE)} USD₮ for the network fee.`);
+    } else if (via.wallet.isMiniPay) {
+      const fees = await networkFeeReserveUsdt();
+      if (bal.usdt < fees) throw new LowBalanceError(`You need about ${usdtShort(fees)} USD₮ for the network fee. You have ${usdtShort(bal.usdt)}.`);
+    } else if (bal.celo < MIN_GAS_CELO / 2n) {
+      throw new LowBalanceError(`Your wallet needs a little CELO for the network fee (about 0.01; it has ${formatEther(bal.celo)}).`);
+    }
+    for (const id of ["quote", "approve", "swap", "settle"] as const) step(id, "skipped", { detail: `Not needed: paid from the ${token.symbol} you already hold.` });
+    step("check", "done", { detail: `You hold ${formatLocal(input.currency, held)} ${token.symbol}. Checks passed.` });
+
+    // 2. One transfer, checked by R16 (allowed call) and R17 (tagged) before it is sent
+    const payout = buildPayout(token.address, input.recipient, input.amountAtomic);
+    const policy = [...r16Allowlist([payout], token.address), ...r17Tagged([payout])];
+    if (policy.length) throw new Error(explain(policy));
+    if (via.kind === "session") {
+      step("pay", "running", { detail: "Paying from your Errand wallet under your session…" });
+      const payCall = { to: payout.to, data: payout.data.slice(0, 2 + 8 + 128) as Hex }; // the SDK adds `altana,celo_511bb691f2f0`
+      const r = await executeWithSession(via.stored, [payCall]);
+      if (r.status !== "CONFIRMED" || !r.transactionHash) throw new Error(`The payment didn't go through (Altana: ${r.status}).`);
+      receipt.txs.payout = r.transactionHash;
+    } else {
+      step("pay", "running", { detail: `Confirm the ${token.symbol} payment in your wallet…` });
+      receipt.txs.payout = await send(via.wallet, payout.to, payout.data);
+      await confirm(receipt.txs.payout, "Payment");
+    }
+    step("pay", "done", { tx: receipt.txs.payout });
+
+    // 3. Tag read back from Celo, then the independent check on buy
+    step("verify", "running");
+    receipt.tagged.payout = await assertTagged(publicClient as never, receipt.txs.payout).then(() => true).catch(() => false);
+    step("verify", "done", { detail: receipt.tagged.payout ? "The payment carries Errand's tag." : "The payment is missing the tag. See the receipt." });
+    receipt.status = "done";
+    saveReceipt(receipt);
+
+    step("tool", "running", { detail: "Errand is paying $0.01 on buy for an independent Celo node to check your receipt…" });
+    try {
+      receipt.buyCheck = await api<BuyCheck>("/api/receipt/verify", { txs: [receipt.txs.payout] });
+      const b = receipt.buyCheck;
+      if (b.status === "checked") step("tool", b.ok ? "done" : "failed", { detail: b.ok ? "Chainstack confirmed the payment succeeded and carries the tag." : "The independent node disagreed. See the receipt.", ...(b.paymentTx ? { tx: b.paymentTx } : {}) });
+      else step("tool", "skipped", { detail: b.reason });
+    } catch (e) {
+      receipt.buyCheck = { status: "skipped", reason: e instanceof Error ? e.message : String(e) };
+      step("tool", "skipped", { detail: "The independent check isn't available right now. Your receipt is still valid on Celoscan." });
+    }
+    saveReceipt(receipt);
+    return receipt;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const declined = (e as { code?: number })?.code === 4001 || /User rejected|denied|rejected the request/i.test(message);
+    receipt.failure = declined ? "You declined in your wallet. Nothing was sent." : message;
+    step(current, "failed", { detail: receipt.failure });
+    saveReceipt(receipt);
+    if (e instanceof LowBalanceError) throw e;
+    throw new Error(receipt.failure);
+  }
+}
