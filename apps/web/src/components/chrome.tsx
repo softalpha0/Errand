@@ -22,7 +22,7 @@ export function Header() {
           <Link href="/#how" className="hidden rounded-full px-3 py-2 text-muted hover:text-ink md:block">
             How it works
           </Link>
-          <Link href="/errand" className="rounded-full px-3 py-2 text-muted hover:text-ink">
+          <Link href="/app" className="rounded-full px-3 py-2 text-muted hover:text-ink">
             Pay someone
           </Link>
           <Link href="/new" className="hidden rounded-full px-3 py-2 text-muted hover:text-ink sm:block">
@@ -60,7 +60,7 @@ export function Footer() {
           <Link href="/wallet" className="hover:text-ink">
             Your wallet
           </Link>
-          <Link href="/errand" className="hover:text-ink">
+          <Link href="/app" className="hover:text-ink">
             Pay someone
           </Link>
           <Link href="/new" className="hover:text-ink">

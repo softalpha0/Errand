@@ -22,7 +22,8 @@ import { TEXTILE_REACTOR } from "@errand/celo/session";
 import { encodeApprove, isTerminal, randomNonce, takerControlTypedData, validateFirmQuote, type FirmQuote, type NoQuote, type RfqStatus } from "@errand/celo/textile";
 import { buildPayout, checkErrandCost, checkErrandRequest, r16Allowlist, r17Tagged, type RuleFinding } from "@errand/celo/rules";
 import { publicClient, type StoredWallet } from "@/lib/wallet";
-import { executeWithSession, type StoredSession } from "@/lib/session";
+import { executeWithPasskey, executeWithSession, type StoredSession } from "@/lib/session";
+import { readWalletState } from "@/lib/wallet";
 
 declare global {
   interface Window {
@@ -423,12 +424,8 @@ export function sessionPayoutToken(stored: StoredSession): Address | null {
  * The session's on-chain rules (caps, the three allowed calls, expiry) bound everything; Errand's
  * rules R14–R16 run first anyway. Each transaction carries `altana,celo_511bb691f2f0` (SDK appCode).
  */
-export async function runSessionErrand(
-  input: ErrandInput,
-  wallet: StoredWallet,
-  stored: StoredSession & { deviceKey: Hex },
-  onStep: (u: StepUpdate) => void,
-): Promise<Receipt> {
+async function runAltanaErrand(input: ErrandInput, wallet: StoredWallet, mode: AltanaMode, onStep: (u: StepUpdate) => void): Promise<Receipt> {
+  const exec = (calls: { to: Address; data: Hex }[]) => (mode.kind === "session" ? executeWithSession(mode.stored, calls) : executeWithPasskey(wallet, calls));
   const owner = wallet.address as Address;
   const receipt: Receipt = {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -441,7 +438,7 @@ export async function runSessionErrand(
     txs: {},
     tagged: {},
     status: "failed",
-    mode: "session",
+    ...(mode.kind === "session" ? { mode: "session" as const } : {}),
   };
   let current: StepId = "check";
   const step = (id: StepId, state: StepState, extra: Omit<StepUpdate, "id" | "state"> = {}) => {
@@ -458,11 +455,16 @@ export async function runSessionErrand(
     // 1. Checks
     step("check", "running");
     const token = input.currency.token;
-    if (stored.session.walletAddress.toLowerCase() !== owner.toLowerCase()) throw new Error("This session belongs to a different wallet.");
-    if (stored.session.expiry * 1000 <= Date.now()) throw new Error("Your session has expired. Give Errand a new one on the Session page.");
-    const allowedToken = sessionPayoutToken(stored);
-    if (!allowedToken || allowedToken.toLowerCase() !== token.address.toLowerCase())
-      throw new Error(`Your session only pays out in ${currencyByToken(allowedToken ?? "0x")?.token.symbol ?? "another currency"}. Pick that currency, or give Errand a new session.`);
+    if (mode.kind === "session") {
+      const stored = mode.stored;
+      if (stored.session.walletAddress.toLowerCase() !== owner.toLowerCase()) throw new Error("This session belongs to a different wallet.");
+      if (stored.session.expiry * 1000 <= Date.now()) throw new Error("Your session has expired. Give Errand a new one on the Session page.");
+      const allowedToken = sessionPayoutToken(stored);
+      if (!allowedToken || allowedToken.toLowerCase() !== token.address.toLowerCase())
+        throw new Error(`Your session only pays out in ${currencyByToken(allowedToken ?? "0x")?.token.symbol ?? "another currency"}. Pick that currency, or give Errand a new session.`);
+    } else {
+      await passkeySetupCheck(owner);
+    }
     const findings = checkErrandRequest({ localToken: token.address, amountAtomic: input.amountAtomic, recipient: input.recipient, payer: owner });
     if (findings.length) throw new Error(explain(findings));
     const preview = await previewCost(input.currency, input.amountAtomic);
@@ -509,8 +511,8 @@ export async function runSessionErrand(
 
     // 3. Approve + convert, one session transaction, only while the quote is live
     if (Date.parse(quote.quote.expiresAt) <= Date.now() + 5_000) throw new Error("The quote expired before it could be used. Please try again.");
-    step("approve", "running", { detail: "Errand is approving and converting in one transaction, inside your session…" });
-    const swapTx = ensure(await executeWithSession(stored, convertCalls), "The conversion");
+    step("approve", "running", { detail: mode.kind === "session" ? "Errand is approving and converting in one transaction, inside your session…" : "Confirm with your fingerprint: approve and convert, in one transaction…" });
+    const swapTx = ensure(await exec(convertCalls), "The conversion");
     receipt.txs.swap = swapTx;
     step("approve", "done", { detail: allowance >= takerPays ? "Your earlier approval already covered it." : "Approved in the same transaction as the conversion." });
     step("swap", "done", { tx: swapTx });
@@ -527,8 +529,8 @@ export async function runSessionErrand(
     step("settle", "done", { detail: "Textile confirmed the conversion." });
 
     // 5. Pay the recipient, one session transaction
-    step("pay", "running", { detail: `Errand is paying ${formatLocal(input.currency, input.amountAtomic)} inside your session…` });
-    receipt.txs.payout = ensure(await executeWithSession(stored, [payCall]), "The payment");
+    step("pay", "running", { detail: mode.kind === "session" ? `Errand is paying ${formatLocal(input.currency, input.amountAtomic)} inside your session…` : `Confirm with your fingerprint to pay ${formatLocal(input.currency, input.amountAtomic)}…` });
+    receipt.txs.payout = ensure(await exec([payCall]), "The payment");
     step("pay", "done", { tx: receipt.txs.payout });
 
     // 6. Tags, read back from Celo (verifyTx decodes Altana's relayed intents)
@@ -569,6 +571,30 @@ export async function runSessionErrand(
   }
 }
 
+
+type AltanaMode = { kind: "session"; stored: StoredSession & { deviceKey: Hex } } | { kind: "passkey" };
+
+/** Errand runs the errand from the user's Altana wallet inside their session: no prompts. */
+export function runSessionErrand(input: ErrandInput, wallet: StoredWallet, stored: StoredSession & { deviceKey: Hex }, onStep: (u: StepUpdate) => void): Promise<Receipt> {
+  return runAltanaErrand(input, wallet, { kind: "session", stored }, onStep);
+}
+
+/** The same errand from the user's Altana wallet, each transaction confirmed with their passkey (fingerprint). No session needed. */
+export function runPasskeyErrand(input: ErrandInput, wallet: StoredWallet, onStep: (u: StepUpdate) => void): Promise<Receipt> {
+  return runAltanaErrand(input, wallet, { kind: "passkey" }, onStep);
+}
+
+/**
+ * A passkey wallet's first transaction registers the passkey in Altana's KeyStore, paid in CELO from the
+ * wallet (fee + 10%, excess refunded; AGENTS.md 23 Nov). Refuse up front instead of failing at the relay.
+ */
+async function passkeySetupCheck(owner: Address): Promise<void> {
+  const st = await readWalletState(owner);
+  const need = (st.setupFee * 110n) / 100n;
+  if (!st.registered && st.celo < need)
+    throw new LowBalanceError(`Your Errand wallet's first payment also registers your fingerprint on Celo, a one-time fee of about ${formatEther(need).slice(0, 5)} CELO (about $0.55). Add CELO to the wallet first (it has ${formatEther(st.celo).slice(0, 5)}).`);
+}
+
 /** How much of a local stablecoin a wallet already holds (e.g. cNGN left from an earlier errand). */
 export async function readLocalBalance(address: Address, currency: LocalCurrency): Promise<bigint> {
   return publicClient.readContract({ address: currency.token.address, abi: erc20Abi, functionName: "balanceOf", args: [address] });
@@ -582,10 +608,10 @@ export async function readLocalBalance(address: Address, currency: LocalCurrency
  */
 export async function runDirectPayout(
   input: ErrandInput,
-  via: { kind: "wallet"; wallet: ConnectedWallet } | { kind: "session"; wallet: StoredWallet; stored: StoredSession & { deviceKey: Hex } },
+  via: { kind: "wallet"; wallet: ConnectedWallet } | { kind: "session"; wallet: StoredWallet; stored: StoredSession & { deviceKey: Hex } } | { kind: "passkey"; wallet: StoredWallet },
   onStep: (u: StepUpdate) => void,
 ): Promise<Receipt> {
-  const payer = (via.kind === "wallet" ? via.wallet.address : via.wallet.address) as Address;
+  const payer = via.wallet.address as Address;
   const receipt: Receipt = {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     createdAt: new Date().toISOString(),
@@ -621,6 +647,9 @@ export async function runDirectPayout(
       const allowedToken = sessionPayoutToken(s);
       if (!allowedToken || allowedToken.toLowerCase() !== token.address.toLowerCase()) throw new Error("Your session doesn't allow paying out in this currency.");
       if (bal.usdt < SESSION_FEE_RESERVE) throw new LowBalanceError(`Your Errand wallet needs about ${usdtShort(SESSION_FEE_RESERVE)} USD₮ for the network fee.`);
+    } else if (via.kind === "passkey") {
+      if (bal.usdt < SESSION_FEE_RESERVE) throw new LowBalanceError(`Your Errand wallet needs about ${usdtShort(SESSION_FEE_RESERVE)} USD₮ for the network fee.`);
+      await passkeySetupCheck(payer);
     } else if (via.wallet.isMiniPay) {
       const fees = await networkFeeReserveUsdt();
       if (bal.usdt < fees) throw new LowBalanceError(`You need about ${usdtShort(fees)} USD₮ for the network fee. You have ${usdtShort(bal.usdt)}.`);
@@ -634,10 +663,10 @@ export async function runDirectPayout(
     const payout = buildPayout(token.address, input.recipient, input.amountAtomic);
     const policy = [...r16Allowlist([payout], token.address), ...r17Tagged([payout])];
     if (policy.length) throw new Error(explain(policy));
-    if (via.kind === "session") {
-      step("pay", "running", { detail: "Paying from your Errand wallet under your session…" });
+    if (via.kind === "session" || via.kind === "passkey") {
+      step("pay", "running", { detail: via.kind === "session" ? "Paying from your Errand wallet under your session…" : "Confirm with your fingerprint to pay…" });
       const payCall = { to: payout.to, data: payout.data.slice(0, 2 + 8 + 128) as Hex }; // the SDK adds `altana,celo_511bb691f2f0`
-      const r = await executeWithSession(via.stored, [payCall]);
+      const r = via.kind === "session" ? await executeWithSession(via.stored, [payCall]) : await executeWithPasskey(via.wallet, [payCall]);
       if (r.status !== "CONFIRMED" || !r.transactionHash) throw new Error(`The payment didn't go through (Altana: ${r.status}).`);
       receipt.txs.payout = r.transactionHash;
     } else {

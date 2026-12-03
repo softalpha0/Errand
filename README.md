@@ -75,7 +75,9 @@ Agents Open for Business started on **20 Nov 2026**. Everything Celo-related was
 
 ## Try it
 
-**Pay someone (Celo).**
+**Pay someone (Celo), the simple way.** Open https://errand-thgw.vercel.app/app on your phone. It works like a phone money app: your balance, big buttons for **To bank**, **To wallet**, **Airtime** and **Electricity**, and your recent payments. Each button opens a short step-by-step screen: type the amount, choose a bank account, airtime or a Celo wallet, check the name and the fee, and pay. Pay with **MiniPay**, a wallet app, or your **Errand wallet** (a passkey wallet created on [/wallet](https://errand-thgw.vercel.app/wallet), confirmed with your fingerprint or face, no wallet app needed). The first payment from a new Errand wallet also registers the passkey on Celo, a one-time fee of about $0.55 in CELO.
+
+**Pay someone, advanced.**
 1. Open https://errand-thgw.vercel.app/errand inside **MiniPay** (Settings → About → tap the version 7 times → Developer Settings → Load Test Page, with testnet off), or in a browser with a Celo wallet such as MetaMask.
 2. Pick a currency, enter the amount they should receive and their Celo wallet address. You need about $1.50 of USD₮ for a ₦2,000 errand.
 3. Press **Send** and confirm three times: the USD₮ approval, the conversion, the payment. Inside MiniPay, network fees are paid in USD₮.

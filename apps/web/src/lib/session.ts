@@ -198,3 +198,20 @@ export async function tryRevokedSession(stored: StoredSession): Promise<RevokePr
     return { refused: true, detail: e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300) };
   }
 }
+
+
+/**
+ * Sends calls from the user's Altana wallet signed by its passkey: one fingerprint / device prompt per
+ * call batch (the owner's own action, no session needed). Same tag as every Errand execute
+ * (`altana,celo_511bb691f2f0`, SDK appCode). The wallet's first transaction also registers the passkey in
+ * Altana's KeyStore, paid in CELO from the wallet (about $0.50). Altana returns FAILED instead of throwing.
+ */
+export async function executeWithPasskey(wallet: StoredWallet, calls: { to: Address; data: Hex }[]): Promise<ExecuteOutcome> {
+  const { client, admin, w } = await setup(wallet);
+  const result = await client.execute({ wallet: w, signer: admin, calls: calls.map((c) => ({ ...c, value: 0n })), feeToken: USDT.address });
+  return {
+    status: result.status,
+    ...(result.transactionHash ? { transactionHash: result.transactionHash } : {}),
+    ...(result.feeToken ? { feeToken: result.feeToken } : {}),
+  };
+}

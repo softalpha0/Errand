@@ -18,7 +18,7 @@ export function SharedReceiptScreen() {
       <div className="rounded-[var(--radius-card)] border border-line bg-card p-6">
         <p className="font-semibold">This receipt link is incomplete.</p>
         <p className="mt-2 text-sm text-muted">Ask the sender to share it again from Errand, or look up the transactions on Celoscan.</p>
-        <LinkButton href="/errand" variant="secondary" size="sm" className="mt-5">
+        <LinkButton href="/send" variant="secondary" size="sm" className="mt-5">
           Send money with Errand
         </LinkButton>
       </div>

@@ -106,7 +106,7 @@ type ErrandType = { name: string; href?: string; state: string; tone: "approve" 
 const TYPES: ErrandType[] = [
   {
     name: "Pay someone",
-    href: "/errand",
+    href: "/send",
     state: "Live on Celo",
     tone: "approve",
     body: "Send an exact amount of local money to anyone. Errand converts your USD₮ on Textile FX and pays them from your own wallet, even inside MiniPay.",
@@ -213,7 +213,7 @@ export default function Home() {
               and writes every step down.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <LinkButton href="/errand" size="lg">
+              <LinkButton href="/app" size="lg">
                 Send your first errand <span aria-hidden>→</span>
               </LinkButton>
               <LinkButton href="#rules" size="lg" variant="secondary">
@@ -518,7 +518,7 @@ export default function Home() {
           <h2 className="max-w-xl text-5xl leading-[0.95] font-bold tracking-[-0.04em] sm:text-7xl">Send your first errand.</h2>
           <p className="mt-4 max-w-md text-lg opacity-75">Open it in MiniPay or any Celo wallet, add a little USD₮, and pay someone in their own money. Start small.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/errand" className="inline-flex h-13 items-center rounded-full bg-[#03140b] px-7 font-semibold text-white hover:opacity-90">
+            <Link href="/app" className="inline-flex h-13 items-center rounded-full bg-[#03140b] px-7 font-semibold text-white hover:opacity-90">
               Send money →
             </Link>
             <Link href="/wallet" className="inline-flex h-13 items-center rounded-full border border-black/20 px-7 font-semibold hover:bg-black/5">
