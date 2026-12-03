@@ -81,7 +81,7 @@ Agents Open for Business started on **20 Nov 2026**. Everything Celo-related was
 3. Press **Send** and confirm three times: the USD₮ approval, the conversion, the payment. Inside MiniPay, network fees are paid in USD₮.
 4. You get a receipt that re-checks every transaction on Celo. Share it with the **Share receipt** button.
 
-The recipient receives the local stablecoin (for example cNGN, ₦1 each) in their wallet, not in a bank account.
+The recipient receives the local stablecoin (for example cNGN, ₦1 each) in their wallet. For Naira you can also choose **To a Nigerian bank account**: Sivan checks the account holder's name, Errand sends the cNGN to Sivan's treasury from your wallet, and Sivan pays naira to the bank (₦2,000 to ₦50,000, Sivan's fee comes out of the amount).
 
 **Buy for me (Kite).**
 1. Open https://errand-thgw.vercel.app/new and pick an example, such as "Airtime for family".
@@ -104,6 +104,7 @@ The recipient receives the local stablecoin (for example cNGN, ₦1 each) in the
 | Altana session errand (builder's test wallet): approve + Textile swap in one session tx, tagged `altana,celo_511bb691f2f0` | [0x278d…f0ea](https://celoscan.io/tx/0x278d9e0f14ddeeb8f6949314c8bc3b7f9a242533bcb98620a5696af041fef0ea) |
 | Altana session errand: 2,000 cNGN payout, no prompt, tagged | [0x2cfc…ec4f](https://celoscan.io/tx/0x2cfc9b83008ac8a2d103e9bfdb9c27bfd42af575b26c70a7d5990e4d69d6ec4f) |
 | Altana session granted / revoked (passkey) | [0x379e…c2cd](https://celoscan.io/tx/0x379e5590a4e3355d1c517307775c0c9e9888cf477505b37bdc0ba6e0b198c2cd) / [0x0429…6584](https://celoscan.io/tx/0x04295804240cffc35f602b33b4a40a2f0356470705534336ffcce4b8c1ce6584) |
+| First bank payout: 2,000 cNGN to Sivan's treasury, ₦1,850 paid to a Nigerian bank account (builder's own account), tagged | [0xe68f…c0dd](https://celoscan.io/tx/0xe68f82a1f0e964bb8608e2610fafa315e60a4818e49d234fd59bc871c8bac0dd) |
 | Builder's test conversion, 1 USD₮ → ₦1,445.12 cNGN (test wallet, not a user) | [0x9731…528b](https://celoscan.io/tx/0x9731a44d6f3b8c117059d313b33ace04ce3ca8b2e5420b476a5efdcb1b42528b) |
 
 The first errand was run by an independent user with a wallet they funded themselves; the recipient confirmed the money arrived ([evidence/celo/first-errand.md](evidence/celo/first-errand.md)).
@@ -165,7 +166,7 @@ Only what has run on mainnet is marked **Live**.
 | Altana passkey wallet + session errands (daily cap, 3-contract allowlist, expiry, one-tap revoke), session key on your device | **Live** (2 Dec 2026, builder's test wallet: [evidence](evidence/celo/altana-session.md)). Errand transactions carry `altana,celo_511bb691f2f0`; grant and revoke are untagged in Altana SDK 1.2.0 |
 | Send out: the wallet owner moves USD₮, cNGN or CELO out with their passkey, tagged | **Live** (2 Dec 2026, builder's test wallet) |
 | Repeat errands, Telegram bot, MCP server, Reppo second opinions | Built and tested |
-| Payouts straight to Nigerian bank accounts (cNGN → naira through Sivan) | Built, tested in Sivan's sandbox only; not yet run on mainnet |
+| Payouts straight to Nigerian bank accounts (cNGN → naira through Sivan) | **Live** (3 Dec 2026, builder's own account: [evidence](evidence/celo/bank-payout.md)) |
 | Nigerian bills from cNGN through Sivan: airtime and electricity (meter token on the receipt) | Built, tested in Sivan's sandbox only; not yet run on mainnet |
 | Flights and hotels | Not built |
 
@@ -237,7 +238,7 @@ docs/                Architecture, sellers, deploy, Celo rules and sponsor notes
 
 ## Known limitations
 
-- Recipients of "Pay someone" get a local stablecoin in their wallet. Payouts straight to a Nigerian bank account go through Sivan (cNGN → naira over NIBSS); this is built and tested in Sivan's sandbox, and goes live once Sivan switches Errand's account to live.
+- Recipients of "Pay someone" get a local stablecoin in their wallet. Payouts straight to a Nigerian bank account go through Sivan (cNGN → naira over NIBSS), Nigeria only, ₦2,000 to ₦50,000 per payout, and Errand's Sivan account starts with a small live limit.
 - Altana grant and revoke transactions carry no attribution tag: Altana's SDK (1.2.0) tags `execute` only. Every errand transaction is tagged.
 - Session errands run in your browser (the session key lives on your device), so Errand can't run errands in the background yet. Clearing the browser's storage loses the key; grant a new session.
 - The first session grant costs about 19 CELO (about $1) in KeyStore fees, paid once from the user's wallet.
@@ -248,7 +249,7 @@ docs/                Architecture, sellers, deploy, Celo rules and sponsor notes
 ## What's next
 
 - Background errands under an Altana session (scheduled payments without the browser open).
-- First live bank payouts through Sivan, so recipients in Nigeria don't need a crypto wallet.
+- Higher bank payout limits with Sivan, and data and cable TV bills once Sivan shares its plan lists.
 - Run eSIMs, gift cards, shopping and table bookings on mainnet; add flights and hotels.
 - More independent users, and more local stablecoins as Textile adds liquidity.
 

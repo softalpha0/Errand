@@ -89,6 +89,8 @@ const STATUS: StatusRow[] = [
   { item: "Your own Altana wallet, created with a passkey (free, no transaction)", state: "try" },
   { item: "Altana session: Errand pays from your wallet with no prompts, inside a daily cap, a 3-contract allowlist and an expiry; revoke in one tap", state: "live" },
   { item: "USD₮ → cNGN conversion on Textile FX, tagged", state: "live" },
+  { item: "Pay to a Nigerian bank account: cNGN to naira through Sivan (OPay, Moniepoint, PalmPay, Kuda and 12 banks)", state: "live" },
+  { item: "Pay Nigerian bills from cNGN through Sivan: airtime and electricity (meter token on the receipt)", state: "try" },
   { item: "Errands on the site: an exact amount in ₦, Rp, AR$ or R$ to the person you name, from your own wallet", state: "live" },
   { item: "Shareable receipts that re-check every transaction on Celo when opened", state: "live" },
   { item: "Works inside MiniPay: no connect button, network fees paid in USD₮", state: "live" },
@@ -164,7 +166,7 @@ const RULES: { rule: string; detail: string; tag: string }[] = [
 
 const LIMITS = [
   ["It isn't a bank.", "Errand never holds your money. It acts from your own wallet: you confirm each step, or it acts inside the session limits you set."],
-  ["Recipients get stablecoins, not bank money (yet).", "They receive cNGN, IDRX, wARS or wBRL in their wallet. Bank payouts are next."],
+  ["Bank payouts are Nigeria only, ₦2,000 to ₦50,000.", "Naira goes to a bank account through Sivan, which takes a small fee. Other currencies arrive as a stablecoin (IDRX, wARS, wBRL) in the recipient's wallet."],
   ["Payments can't be undone.", "Check the recipient's address with them first. Errand checks that it's valid, not that it's theirs."],
   ["A session costs about $1 to set up.", "Granting the first session registers two keys in Altana's public KeyStore, paid once in CELO from your wallet. Session errands run while this browser is open."],
   ["Buy-for-me errands pay on Base.", "They go through your Kite Passport in USDC on Base, not on Celo."],

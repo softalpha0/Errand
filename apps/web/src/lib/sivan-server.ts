@@ -73,9 +73,20 @@ async function call(path: string, init: { method: "GET" | "POST"; body?: unknown
     signal: AbortSignal.timeout(30_000),
     cache: "no-store",
   });
-  const json = (await res.json().catch(() => null)) as (SivanAnswer & { error?: { code?: string; message?: string } }) | null;
+  const json = (await res.json().catch(() => null)) as (SivanAnswer & { error?: { code?: string; message?: string } | string; message?: string; requestId?: string }) | null;
   if (!res.ok || !json?.intent) {
-    const msg = json?.error?.message ?? `Sivan answered ${res.status}.`;
+    // Plain words for the two failures seen live (3 Dec 2026): a key Sivan doesn't accept, and Sivan's own service being down.
+    const ref = json?.requestId ? ` (Sivan ref ${json.requestId})` : "";
+    // Sivan's own explanation wins when it has one (e.g. a 500 "Bank resolution failed: We could not confirm
+    // that account…"); "not responding" only when the service itself is down (503 UPSTREAM_UNAVAILABLE).
+    const sivanSays = typeof json?.error === "object" ? json.error.message : undefined;
+    const down = res.status === 502 || res.status === 503 || res.status === 504 || json?.error === "UPSTREAM_UNAVAILABLE";
+    const msg =
+      res.status === 401
+        ? "Sivan didn't accept Errand's key, so nothing was sent. The site owner needs to check the Sivan key."
+        : down
+          ? `Sivan's payout service isn't responding right now, so nothing was sent. Try again in a few minutes${ref}.`
+          : (sivanSays?.replace(/^Bank resolution failed:\s*/, "") ?? json?.message ?? `Sivan answered ${res.status}.`) + " Nothing was sent.";
     throw new SivanError(msg, res.status >= 400 && res.status < 500 ? 400 : 502);
   }
   return json;
