@@ -20,6 +20,7 @@ import {
 } from "@/lib/wallet";
 import { SendOutCard } from "./send-out";
 import { SessionCard } from "./session-card";
+import { MiniPayTip } from "@/components/minipay-tip";
 
 type Phase = "loading" | "unsupported" | "none" | "working" | "ready";
 
@@ -202,7 +203,9 @@ export function WalletScreen() {
 
   // phase === "ready"
   if (!wallet) return null;
-  const funded = state ? state.celo >= state.setupCeloNeeded : false;
+  // One key (your passkey) is registered on the first payment; a session later registers a second one.
+  const firstSetup = state ? (state.setupFee * 110n) / 100n : 0n;
+  const funded = state ? state.celo >= firstSetup : false;
 
   return (
     <div className="flex flex-col gap-4">
@@ -276,10 +279,10 @@ export function WalletScreen() {
             <li className="flex gap-3">
               <span className="num mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-sunken text-xs text-muted">2</span>
               <span>
-                Send at least <strong className="num">{celoAtLeast(state.setupCeloNeeded)} CELO</strong>. Giving Errand a session for the first time registers two keys
-                in Altana's public KeyStore (your passkey and Errand's session key). Each costs a one-time fee of{" "}
-                <span className="num">{celoAtLeast(state.setupFee)} CELO</span> (about $0.50, priced live). The wallet sends 10% extra to cover price moves, and that
-                extra comes straight back.
+                Send about <strong className="num">{Math.ceil(Number(celoAtLeast(firstSetup)))} CELO</strong>, once. Your first payment registers your fingerprint (passkey) on
+                Celo, a one-time fee of about $0.50 paid in CELO (priced live; the 10% extra comes straight back). After that you never need CELO again: payments only take a tiny
+                fee in USD₮. Want Errand to pay automatically later (a session)? That registers one more key: about{" "}
+                <span className="num">{Math.ceil(Number(celoAtLeast(state.setupCeloNeeded)))} CELO</span> in total.
                 {funded ? <Pill tone="approve">Enough CELO</Pill> : null}
               </span>
             </li>
@@ -288,6 +291,9 @@ export function WalletScreen() {
               <span className="text-muted">Each later transaction also pays a small network fee, in CELO or USD₮. Tap Refresh after sending to see your balance.</span>
             </li>
           </ol>
+          <div className="px-5 pb-5">
+            <MiniPayTip />
+          </div>
         </Card>
       ) : null}
 

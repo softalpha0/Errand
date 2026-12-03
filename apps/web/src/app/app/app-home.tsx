@@ -9,7 +9,8 @@ import { Icon, Svg } from "@/components/app-tabs";
 import { cx } from "@/components/ui";
 import { connectWallet, formatLocal, inMiniPay, loadReceipts, readBalances, readLocalBalance, receiptCurrency, type Receipt } from "@/lib/errand";
 import { receiptLink } from "@/lib/receipt-link";
-import { loadWallet } from "@/lib/wallet";
+import { loadWallet, readWalletState } from "@/lib/wallet";
+import { MiniPayTip } from "@/components/minipay-tip";
 
 const NGN = currencyByCode("NGN")!;
 
@@ -32,6 +33,7 @@ export function AppHome() {
   const [address, setAddress] = useState<Address | null>(null);
   const [source, setSource] = useState<"errand" | "minipay" | null>(null);
   const [bal, setBal] = useState<{ ngn: bigint; usdt: bigint } | null>(null);
+  const [setupCelo, setSetupCelo] = useState<number | null>(null);
   const [hidden, setHidden] = useState(false);
   const [recent, setRecent] = useState<Receipt[]>([]);
   const [origin, setOrigin] = useState("");
@@ -62,6 +64,11 @@ export function AppHome() {
       if (a) {
         const [b, ngn] = await Promise.all([readBalances(a), readLocalBalance(a, NGN)]);
         setBal({ ngn, usdt: b.usdt });
+        if (!inMiniPay()) {
+          const st = await readWalletState(a);
+          const need = (st.setupFee * 110n) / 100n;
+          if (!st.registered && st.celo < need) setSetupCelo(Math.ceil(Number(formatUnitsExact(need - st.celo, 18))) + 1);
+        }
       }
     })().catch(() => setReady(true));
   }, []);
@@ -112,6 +119,21 @@ export function AppHome() {
           </div>
         )}
       </section>
+      {ready && !address ? <MiniPayTip className="mt-4" compact /> : null}
+
+      {setupCelo !== null ? (
+        <section className="mt-4 rounded-[24px] border border-ask/40 bg-ask/10 p-5 text-[15px]">
+          <p className="text-[17px] font-semibold">One step before your first payment</p>
+          <p className="mt-1">
+            Add about <strong className="num">{setupCelo} CELO</strong> to your Errand wallet, once. It sets up your fingerprint on Celo (about $0.55). After that, payments only
+            take a tiny fee in dollars.
+          </p>
+          <Link href="/wallet" className="mt-3 inline-flex h-11 items-center rounded-full bg-accent px-5 font-semibold text-accent-ink">
+            + Add CELO
+          </Link>
+          <MiniPayTip className="mt-4" compact />
+        </section>
+      ) : null}
 
       {/* Main actions */}
       <section className="mt-5 rounded-[24px] border border-line bg-card px-2 py-5">

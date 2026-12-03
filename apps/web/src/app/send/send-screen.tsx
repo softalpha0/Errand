@@ -30,6 +30,7 @@ import {
   type StepUpdate,
 } from "@/lib/errand";
 import { receiptLink } from "@/lib/receipt-link";
+import { MiniPayTip } from "@/components/minipay-tip";
 import { loadSession, sessionUsable, type StoredSession } from "@/lib/session";
 import { loadWallet, readWalletState, type StoredWallet } from "@/lib/wallet";
 
@@ -607,6 +608,7 @@ export function SendScreen() {
             <p className="mt-2 text-sm text-muted">Send it on the Celo network to your wallet address (Wallet tab). Then come back and tap Pay.</p>
           </div>
         ) : null}
+        {missing.some((m) => m.includes("CELO")) ? <MiniPayTip className="mt-3" compact /> : null}
 
         {error ? (
           <div className="mt-5">
