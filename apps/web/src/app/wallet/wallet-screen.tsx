@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CNGN, USDT, formatUnitsExact } from "@errand/celo/tokens";
-import { Button, Card, CardHeader, ErrorNote, LinkButton, Pill, Skeleton } from "@/components/ui";
+import { Button, Card, CardHeader, ErrorNote, Pill, Skeleton } from "@/components/ui";
 import { addressUrl } from "@/lib/celo";
 import {
   backupFile,
@@ -19,6 +19,7 @@ import {
   type WalletState,
 } from "@/lib/wallet";
 import { SendOutCard } from "./send-out";
+import { SessionCard } from "./session-card";
 
 type Phase = "loading" | "unsupported" | "none" | "working" | "ready";
 
@@ -309,17 +310,7 @@ export function WalletScreen() {
         </div>
       </Card>
 
-      <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-[15px] font-semibold">Next: give Errand a session</h2>
-            <p className="mt-1 text-sm text-muted">Set a daily cap, the contracts it may call, and an expiry.</p>
-          </div>
-          <LinkButton href="/session" size="sm">
-            Set up session
-          </LinkButton>
-        </div>
-      </Card>
+      <SessionCard walletAddress={wallet.address} />
     </div>
   );
 }
