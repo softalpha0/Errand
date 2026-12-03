@@ -203,6 +203,8 @@ Dark base (`#07090a`), large bold display type (Geist Sans, tight tracking), Gei
 
 - 2 Dec: **Bank payouts via Sivan** (Samson, Telegram + sandbox run): `senderWallet` can differ per intent (`approvedWallets: []`), sender read from the cNGN Transfer log (Altana relayed txs work), ERC-8021 suffix accepted, failed/reversed payouts refunded on chain to the sender, ₦2,000–₦50,000 per payout, fee ₦150 at ₦5,000 (₦150 at ₦2,000 in sandbox), no webhooks (poll). Errand never holds the money: cNGN goes from the user's own wallet straight to Sivan's treasury. Live needs Sivan to flip the profile to live (Tier 1) after the sandbox run; until a live payout runs, public copy keeps "bank payouts next".
 
+- 3 Dec: **Sivan OK'd a public mention** (Telegram): credit Sivan as Errand's "Celo-to-NGN settlement rail" (README credits + errand types, site footer). Sivan will return 400 ACCOUNT_NOT_FOUND instead of 500 for wrong accounts (Errand already shows Sivan's 4xx message), is fixing the dashboard's masked-key copy button, will publish the bills endpoint in its docs, and will raise Errand's live limit (asked: ₦50,000 per tx, ₦100,000 per day).
+
 ## Blockers
 
 - 23 Nov: `loops auth login` times out: after Google sign-in the browser lands on loops.house/profile instead of the CLI callback (localhost:54321), also in an incognito window. The skill is installed; CLI sign-in is only needed for `loops project ...` commands. Retry later or ask in the Loops/Celo Telegram.

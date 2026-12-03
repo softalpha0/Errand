@@ -53,7 +53,7 @@ export function Footer() {
         <div className="max-w-sm">
           <Logo />
           <p className="mt-3 leading-relaxed">
-            Errand began on 4 Nov 2026 for SERV Hackathon 02 (Kite Passport, SERV Reasoning) and grew on Celo for Agents Open for Business (Loops House): wallets by Altana and MiniPay, currency conversion by Textile FX, agent identity by Self Agent ID and ERC-8004.
+            Errand began on 4 Nov 2026 for SERV Hackathon 02 (Kite Passport, SERV Reasoning) and grew on Celo for Agents Open for Business (Loops House): wallets by Altana and MiniPay, currency conversion by Textile FX, bank payouts and bills by Sivan (Celo-to-NGN settlement), agent identity by Self Agent ID and ERC-8004.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-x-10 gap-y-2">

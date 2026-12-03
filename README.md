@@ -37,7 +37,7 @@ You say what you want and set the limits. Errand plans the errand with a price o
 
 | Errand type | What it does | Where it runs | Status |
 |---|---|---|---|
-| **Pay someone** ([/errand](https://errand-thgw.vercel.app/errand)) | Sends an exact amount of local money to anyone: converts your USD₮ on Textile FX into cNGN (naira), IDRX (rupiah), wARS or wBRL and pays it from your own wallet, even inside MiniPay | Celo | **Live** |
+| **Pay someone** ([/errand](https://errand-thgw.vercel.app/errand)) | Sends an exact amount of local money to anyone: converts your USD₮ on Textile FX into cNGN (naira), IDRX (rupiah), wARS or wBRL and pays it from your own wallet, even inside MiniPay. For Naira it can also pay straight into a Nigerian bank account, with [Sivan](https://agent.sivantech.online) as the Celo-to-NGN settlement rail | Celo | **Live** (bank payouts live since 3 Dec) |
 | **Buy for me** ([/new](https://errand-thgw.vercel.app/new)) | Buys airtime and data (180+ countries), eSIMs, gift cards, Amazon orders, or researches before buying. SERV Reasoning checks each payment; sellers are paid through your own Kite Agent Passport | Kite Passport, USDC on Base | **Live** for airtime and data; the rest built and tested |
 | **Book for me** | Finds a restaurant and phones it to book a table, through a paid AI phone call (US and Canada numbers) | Kite Passport (StablePhone) | Built and tested, not yet run on mainnet. Flights and hotels are next |
 
@@ -259,6 +259,6 @@ docs/                Architecture, sellers, deploy, Celo rules and sponsor notes
 
 ## Credits and license
 
-Built on Celo with Textile FX, MiniPay, Self Agent ID, ERC-8004, x402 and buy (Celo Core Co.), and with SERV Reasoning by OpenServ, Kite Agent Passport and Reppo. Sellers: Bitrefill, StableEnrich, StableEmail, StablePhone.
+Built on Celo with Textile FX, MiniPay, Altana, Self Agent ID, ERC-8004, x402 and buy (Celo Core Co.), with [Sivan](https://agent.sivantech.online) as the Celo-to-NGN settlement rail for bank payouts and bills, and with SERV Reasoning by OpenServ, Kite Agent Passport and Reppo. Sellers: Bitrefill, StableEnrich, StableEmail, StablePhone.
 
 Errand is released under the [MIT License](LICENSE).
