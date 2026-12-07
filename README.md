@@ -112,6 +112,7 @@ The recipient receives the local stablecoin (for example cNGN, ₦1 each) in the
 | Altana session errand: 2,000 cNGN payout, no prompt, tagged | [0x2cfc…ec4f](https://celoscan.io/tx/0x2cfc9b83008ac8a2d103e9bfdb9c27bfd42af575b26c70a7d5990e4d69d6ec4f) |
 | Altana session granted / revoked (passkey) | [0x379e…c2cd](https://celoscan.io/tx/0x379e5590a4e3355d1c517307775c0c9e9888cf477505b37bdc0ba6e0b198c2cd) / [0x0429…6584](https://celoscan.io/tx/0x04295804240cffc35f602b33b4a40a2f0356470705534336ffcce4b8c1ce6584) |
 | First bank payout: 2,000 cNGN to Sivan's treasury, ₦1,850 paid to a Nigerian bank account (builder's own account), tagged | [0xe68f…c0dd](https://celoscan.io/tx/0xe68f82a1f0e964bb8608e2610fafa315e60a4818e49d234fd59bc871c8bac0dd) |
+| First bill payment: ₦200 airtime through Sivan, paid from the Errand passkey wallet with the fingerprint, tagged `altana,celo_511bb691f2f0` | [0x63d9…d4fb](https://celoscan.io/tx/0x63d9a4961733949342a2ce345b4adf937ca9218571f84d709197b3dbe231d4fb) |
 | Builder's test conversion, 1 USD₮ → ₦1,445.12 cNGN (test wallet, not a user) | [0x9731…528b](https://celoscan.io/tx/0x9731a44d6f3b8c117059d313b33ace04ce3ca8b2e5420b476a5efdcb1b42528b) |
 
 The first errand was run by an independent user with a wallet they funded themselves; the recipient confirmed the money arrived ([evidence/celo/first-errand.md](evidence/celo/first-errand.md)).
@@ -174,7 +175,8 @@ Only what has run on mainnet is marked **Live**.
 | Send out: the wallet owner moves USD₮, cNGN or CELO out with their passkey, tagged | **Live** (2 Dec 2026, builder's test wallet) |
 | Repeat errands, Telegram bot, MCP server, Reppo second opinions | Built and tested |
 | Payouts straight to Nigerian bank accounts (cNGN → naira through Sivan) | **Live** (3 Dec 2026, builder's own account: [evidence](evidence/celo/bank-payout.md)) |
-| Nigerian bills from cNGN through Sivan: airtime and electricity (meter token on the receipt) | Built, tested in Sivan's sandbox only; not yet run on mainnet |
+| Nigerian bills from cNGN through Sivan: airtime and electricity (meter token on the receipt) | **Live** for airtime (7 Dec 2026, builder's own phone: [evidence](evidence/celo/bill-fingerprint-pay.md)); electricity tested in Sivan's sandbox |
+| Fingerprint pay: the Errand passkey wallet pays with no wallet app (first payment also registers the passkey, ~10 CELO once) | **Live** (7 Dec 2026, same transaction) |
 | Flights and hotels | Not built |
 
 Tests: 164 in total: 49 (Celo package), 20 (Errand Guard on Celo), 61 (core rules), 34 (agent). They run in GitHub Actions on every push to `main` and `celo`.
