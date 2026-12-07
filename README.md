@@ -5,6 +5,7 @@
 | | |
 |---|---|
 | **Live site** | https://errand-thgw.vercel.app (the only site; the old errand-pearl.vercel.app redirects here with a 308) |
+| **Demo video** | https://youtu.be/AIINRQlUGPQ (2:37, recorded on an iPhone on 7 Dec 2026: a real bank payout and a real airtime top-up on Celo mainnet; synthetic narration) |
 | **First real Celo errand** | 2,000 cNGN paid from MiniPay to a person outside the team: [Celoscan](https://celoscan.io/tx/0xbc98dba3494297855374c797b939fc761964de23d119ab86f9e2541a1fd1e4e7) |
 | **First real Kite errand** | ₦100 of MTN airtime bought through Kite Passport: [receipt](https://errand-thgw.vercel.app/r/e_My979K17) |
 | **Agent identity** | ERC-8004 agent **#10107** · Self Agent ID **#214** · attribution tag `celo_511bb691f2f0` |

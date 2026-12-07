@@ -143,6 +143,7 @@ Dark base (`#07090a`), large bold display type (Geist Sans, tight tracking), Gei
 - [ ] Phase 6 real users (≥ 3 independent). **1 of 3** (25 Nov, MiniPay; Benjamin confirmed he did not fund the payer; recipient confirmed receipt; names pending consent).
 - [x] 26 Nov: **project submitted on Loops House** (tracks: Stablecoin Corridors, Self Agent ID, Altana; not Agent Vault) in time for AskBots round 1. Demo video (2:54, synthetic narration + burned-in subtitles, uploaded by Benjamin to YouTube), 4 screenshots of the live site, named-user and track answers. Editable until the deadline: add the X post link, the user's name, more users, Altana hashes if unlocked.
 - [ ] Phase 7 freeze (Thu 3 Dec), README, video. Then complete the Loops submit form (needs live URL, video, named user; other answers ready: agentId 10107, Self 214, tag, PayTo = agent wallet).
+- [x] 7 Dec: **new demo video** https://youtu.be/AIINRQlUGPQ (2:37, iPhone frame, synthetic narration, no phone audio): the problem, what Errand is, live bank payout (₦1,850 to OPay, 7 Dec) and airtime (₦200 Airtel, tx `0x63d9…d4fb`) from Benjamin's phone (test wallet, not a user), limits, receipts, Errand Guard, status. Full account number cut out. Linked in the README.
 - [ ] Phase 8 submit (Sun 6 Dec, before 18:00 Lagos).
 
 ## Open questions (resolve, then move the answer to Decisions)
