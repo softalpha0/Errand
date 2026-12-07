@@ -207,6 +207,8 @@ Dark base (`#07090a`), large bold display type (Geist Sans, tight tracking), Gei
 
 - 3 Dec: **Sivan OK'd a public mention** (Telegram): credit Sivan as Errand's "Celo-to-NGN settlement rail" (README credits + errand types, site footer). Sivan will return 400 ACCOUNT_NOT_FOUND instead of 500 for wrong accounts (Errand already shows Sivan's 4xx message), is fixing the dashboard's masked-key copy button, will publish the bills endpoint in its docs, and will raise Errand's live limit (asked: ₦50,000 per tx, ₦100,000 per day).
 
+- 4 Dec: **AskBots round 2: 8.6/10** (issue #2, run 3 Dec, commit 4ed5b2b). Asks: (1) their request to errand-guard-celo.onrender.com got no response: Render free plan sleeps after 15 min, first call measured 57.7 s, then 0.8 s; fix: `.github/workflows/keep-guard-awake.yml` pings `/health` and `/` every 10 min (runs from the default branch `main`), README top table lists the Guard endpoints and the wake note. (2) "Add a README note on what was built during the hackathon": the section existed but was mid-page and stopped at 28 Nov; now linked from the README's top table and updated through 3 Dec.
+
 ## Blockers
 
 - 23 Nov: `loops auth login` times out: after Google sign-in the browser lands on loops.house/profile instead of the CLI callback (localhost:54321), also in an incognito window. The skill is installed; CLI sign-in is only needed for `loops project ...` commands. Retry later or ask in the Loops/Celo Telegram.

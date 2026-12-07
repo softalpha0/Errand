@@ -9,6 +9,8 @@
 | **First real Kite errand** | ₦100 of MTN airtime bought through Kite Passport: [receipt](https://errand-thgw.vercel.app/r/e_My979K17) |
 | **Agent identity** | ERC-8004 agent **#10107** · Self Agent ID **#214** · attribution tag `celo_511bb691f2f0` |
 | **Hackathons** | SERV Hackathon 02 (Kite track, Nov 2026) · Agents Open for Business on Celo (Loops House, Nov–Dec 2026) |
+| **Built during this hackathon** | Everything on Celo, written from **20 Nov 2026** on the `celo` branch: see [Built during the hackathon](#built-during-the-hackathon) and the [`pre-celo-hackathon...celo` compare](https://github.com/softalpha0/Errand/compare/pre-celo-hackathon...celo) |
+| **Errand Guard (for agents)** | `POST https://errand-guard-celo.onrender.com/check` ($0.01 over x402) · free `GET /health` · `GET /` describes the API. Kept awake by a scheduled ping; if it ever slept, the first call takes up to a minute |
 
 ## Contents
 
@@ -67,9 +69,12 @@ Agents Open for Business started on **20 Nov 2026**. Everything Celo-related was
 
 - `packages/celo`: Celo tokens and decimals checks, ERC-8021 attribution tags, the Textile FX RFQ client, rules R14–R17 and the errand checks, local currencies (cNGN, IDRX, wARS, wBRL, wMXN, wCOP), Altana session permissions, 49 tests.
 - Agent identity on Celo: ERC-8004 registration (agent #10107, tagged) and Self Agent ID (#214).
-- `apps/guard-celo`: Errand Guard on Celo x402 with Self Agent ID tiers, 20 tests, live on Render.
+- `apps/guard-celo`: Errand Guard on Celo x402 with Self Agent ID tiers, 20 tests, live on Render (kept awake by `.github/workflows/keep-guard-awake.yml`).
 - The website for Celo (`apps/web`): Altana passkey wallet, sessions (caps, allowlist, expiry, revoke), Pay someone with live Textile prices, MiniPay support (no connect button, network fees in USD₮), receipts that re-check every transaction on Celo, the $0.01 independent check paid on buy, Altana session errands with a device session key (SDK 1.2.0 tags), personal details masked on receipts, and the redesign.
 - Merging both builds into one site, with the old address redirecting.
+- 2 Dec: Altana session errands on mainnet (grant, errand with no prompts, revoke, next attempt refused) and **Send out** from the passkey wallet.
+- 2–3 Dec: **bank payouts** (cNGN to naira in any of 16 Nigerian banks and apps) and **bills** (airtime, electricity) through Sivan; first live bank payout on 3 Dec.
+- 3 Dec: pay from the local stablecoin you already hold (no conversion), the simple **Send money** screen, the **app home** (`/app`: balance, quick actions, recent payments, tab bar) and **fingerprint pay** from the Errand passkey wallet.
 
 **Built before 20 Nov (SERV Hackathon 02, 3–15 Nov):** the Buy for me agent (`apps/agent`: SERV Reasoning, Kite Agent Passport, sellers, Reppo, Telegram, repeat errands), rules R1–R13 and the attack benchmark (`packages/core`), the MCP server, and the Kite version of Errand Guard (`kite-service`).
 
